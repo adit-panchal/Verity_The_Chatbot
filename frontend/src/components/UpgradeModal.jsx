@@ -456,16 +456,41 @@ const UpgradeModal = ({ isOpen, onClose }) => {
                         const cd = getPlanCountdown(activePlan);
                         return (
                           <div className="plan-status-info">
-                            <div className="plan-status-row">
-                              <span className="plan-status-days">
-                                <Clock size={14} />
-                                <strong>{cd.daysLeft}d {cd.hoursLeft}h {cd.minutesLeft}m</strong> left
+                            <div className="plan-status-heading">
+                              <span className="plan-status-label">
+                                <Clock size={14} aria-hidden="true" />
+                                Time left
                               </span>
                               <span className="plan-status-date">
-                                Exp: {cd.expiresOnLabel}
+                                <span>Expires</span>
+                                <strong>{cd.expiresOnLabel}</strong>
                               </span>
                             </div>
-                            <div className="plan-exp-progress-track">
+                            <div
+                              className="plan-status-countdown"
+                              aria-label={`${cd.daysLeft} days, ${cd.hoursLeft} hours, ${cd.minutesLeft} minutes remaining`}
+                            >
+                              <span className="plan-status-unit">
+                                <strong>{cd.daysLeft}</strong>
+                                <span>days</span>
+                              </span>
+                              <span className="plan-status-unit">
+                                <strong>{String(cd.hoursLeft).padStart(2, "0")}</strong>
+                                <span>hrs</span>
+                              </span>
+                              <span className="plan-status-unit">
+                                <strong>{String(cd.minutesLeft).padStart(2, "0")}</strong>
+                                <span>min</span>
+                              </span>
+                            </div>
+                            <div
+                              className="plan-status-progress-track"
+                              role="progressbar"
+                              aria-label="Plan time remaining"
+                              aria-valuemin={0}
+                              aria-valuemax={100}
+                              aria-valuenow={Math.round(cd.percentLeft)}
+                            >
                               <div
                                 className="plan-exp-progress-fill"
                                 style={{ width: `${cd.percentLeft}%` }}
