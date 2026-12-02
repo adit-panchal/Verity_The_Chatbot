@@ -25,7 +25,8 @@ app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ extended: false, limit: "50mb" }));
 
 // Serve uploaded files (and /api/uploads for Vercel rewrites)
-const uploadsDir = path.join(__dirname, "uploads");
+const upload = require("./config/multer");
+const uploadsDir = upload.uploadsDir;
 app.use("/uploads", express.static(uploadsDir));
 app.use("/api/uploads", express.static(uploadsDir));
 

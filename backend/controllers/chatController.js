@@ -1,4 +1,5 @@
 const Chat = require("../models/Chat");
+const upload = require("../config/multer");
 const fs = require("fs");
 const path = require("path");
 const pdfParse = require("pdf-parse"); // Import pdf-parse
@@ -132,7 +133,7 @@ const sendMessage = async (req, res) => {
           size: file.size,
         });
 
-        const filePath = path.join(__dirname, "../uploads", file.filename);
+        const filePath = file.path || path.join(upload.uploadsDir, file.filename);
         let extractedText = "";
 
         try {
@@ -345,12 +346,7 @@ const sendMessage = async (req, res) => {
         userMessageForAI.images = imageAttachments
           .map((att) => {
             try {
-              const filePath = path.join(
-                __dirname,
-                "..",
-                "uploads",
-                att.filename,
-              );
+              const filePath = path.join(upload.uploadsDir, att.filename);
               const fileBuffer = fs.readFileSync(filePath);
               const base64Image = fileBuffer.toString("base64");
               return {

@@ -2,8 +2,10 @@ const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
 
-// Create uploads directory if it doesn't exist
-const uploadsDir = path.join(__dirname, "../uploads");
+// Create uploads directory if it doesn't exist (use /tmp/uploads on Vercel serverless)
+const uploadsDir = process.env.VERCEL
+  ? "/tmp/uploads"
+  : path.join(__dirname, "../uploads");
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
@@ -41,4 +43,5 @@ const upload = multer({
   },
 });
 
+upload.uploadsDir = uploadsDir;
 module.exports = upload;
