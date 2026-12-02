@@ -596,7 +596,7 @@
   height: 6px;
   background: var(--text-muted);
   border-radius: 50%;
-  animation: typing 1.4s infinite ease-in-out;
+  animation: messageTypingDot 1.4s infinite ease-in-out;
 }
 
 .typing-indicator-dots span:nth-child(2) {
@@ -606,13 +606,15 @@
   animation-delay: 0.4s;
 }
 
-@keyframes typing {
+@keyframes messageTypingDot {
   0%,
   100% {
     transform: translateY(0);
+    opacity: 0.5;
   }
   50% {
     transform: translateY(-4px);
+    opacity: 1;
   }
 }
 

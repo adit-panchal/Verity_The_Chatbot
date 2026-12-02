@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Menu, TrendingUp } from "lucide-react"; // 👉 Added TrendingUp here!
 import { useLanguage } from "../context/LanguageContext";
 import {
@@ -88,6 +88,7 @@ const ChatDashboard = () => {
   const [error, setError] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [abortController, setAbortController] = useState(null);
+  const skipNextFetchRef = useRef(false);
   const { user, activePlan, loading: authLoading } = useAuth();
 
   const [availableModels, setAvailableModels] = useState(DEFAULT_MODELS);
@@ -169,10 +170,16 @@ const ChatDashboard = () => {
   }, [user]);
 
   useEffect(() => {
-    if (currentChatId && !isStreaming) {
+    if (isStreaming) return;
+    if (currentChatId) {
+      if (skipNextFetchRef.current) {
+        skipNextFetchRef.current = false;
+        if (isMobile) setSidebarOpen(false);
+        return;
+      }
       fetchChatById(currentChatId);
       if (isMobile) setSidebarOpen(false);
-    } else if (!currentChatId) {
+    } else {
       setCurrentChat(null);
     }
   }, [currentChatId, isStreaming, isMobile]);
@@ -216,6 +223,7 @@ const ChatDashboard = () => {
   };
 
   const handleNewChat = () => {
+    skipNextFetchRef.current = false;
     setCurrentChatId(null);
     setCurrentChat(null);
     if (isMobile) setSidebarOpen(false);
@@ -274,6 +282,7 @@ const ChatDashboard = () => {
         role: "assistant",
         content: "",
         streaming: true,
+        status: "thinking",
       };
 
       setCurrentChat((prev) => {
@@ -364,7 +373,11 @@ const ChatDashboard = () => {
 
               if (data.type === "start") {
                 if (!currentChatId) {
+                  skipNextFetchRef.current = true;
                   setCurrentChatId(data.chatId);
+                  setCurrentChat((prev) =>
+                    prev ? { ...prev, _id: data.chatId, id: data.chatId } : prev,
+                  );
                   fetchChats();
                 }
               } else if (data.type === "search_start") {
@@ -439,6 +452,19 @@ const ChatDashboard = () => {
         }
       }
     } catch (err) {
+      setCurrentChat((prev) => {
+        if (!prev || !Array.isArray(prev.messages)) return prev;
+        const last = prev.messages[prev.messages.length - 1];
+        if (last?.role === "assistant" && !last.content) {
+          return { ...prev, messages: prev.messages.slice(0, -1) };
+        }
+        if (last?.role === "assistant" && last.streaming) {
+          const updated = [...prev.messages];
+          updated[updated.length - 1] = { ...last, streaming: false, status: null };
+          return { ...prev, messages: updated };
+        }
+        return prev;
+      });
       if (err.name === "AbortError") {
         setError("Generation stopped");
       } else {
@@ -557,6 +583,7 @@ const ChatDashboard = () => {
           role: "assistant",
           content: "",
           streaming: true,
+          status: "thinking",
         });
         return { ...prev, messages: newMessages };
       });
@@ -621,6 +648,7 @@ const ChatDashboard = () => {
                       ...newMessages[lastIdx],
                       content: assistantText,
                       streaming: true,
+                      status: null,
                     };
                   }
                   return { ...prev, messages: newMessages };
@@ -635,6 +663,7 @@ const ChatDashboard = () => {
                       ...newMessages[lastIdx],
                       content: assistantText,
                       streaming: false,
+                      status: null,
                     };
                   }
                   return { ...prev, messages: newMessages };

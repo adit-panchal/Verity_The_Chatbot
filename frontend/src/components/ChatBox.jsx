@@ -204,7 +204,7 @@ const ChatBox = ({
                 attachments={msg.attachments}
               />
             ))}
-            {loading && <Loader />}
+            {loading && !isStreaming && <Loader />}
           </div>
         ) : (
           <div className="welcome-screen">

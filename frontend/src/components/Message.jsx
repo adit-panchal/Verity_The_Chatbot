@@ -241,6 +241,11 @@ const Message = ({
                             <Search size={14} className="status-icon" />
                             <span>Searching the web...</span>
                           </div>
+                        ) : status === "thinking" ? (
+                          <div className="status-badge generate-badge">
+                            <Loader2 size={14} className="status-icon spin" />
+                            <span>Thinking...</span>
+                          </div>
                         ) : (
                           <div className="status-badge generate-badge">
                             <Loader2 size={14} className="status-icon spin" />
@@ -275,8 +280,8 @@ const Message = ({
                         {streaming && <span className="blinking-cursor"></span>}
                       </div>
                     ) : (
-                      !status && (
-                        <div className="typing-indicator-dots">
+                      (streaming || !status) && (
+                        <div className="typing-indicator-dots" aria-label="AI is thinking">
                           <span></span>
                           <span></span>
                           <span></span>
