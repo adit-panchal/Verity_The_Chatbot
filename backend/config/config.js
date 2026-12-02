@@ -2,7 +2,7 @@ require('dotenv').config();
 
 module.exports = {
   port: process.env.PORT || 5005,
-  mongoURI: process.env.MONGO_URI,
+  supabaseUrl: process.env.SUPABASE_URL,
   jwtSecret: process.env.JWT_SECRET,
   openAIApiKey: process.env.OPENAI_API_KEY,
 };
