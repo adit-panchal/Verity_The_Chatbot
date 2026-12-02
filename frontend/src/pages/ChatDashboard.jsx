@@ -414,7 +414,7 @@ const ChatDashboard = () => {
       let assistantText = "";
       let buffer = ""; // Added buffer for streaming
       let lastUpdateTime = 0;
-      const THROTTLE_MS = 80; // Only update UI every 80ms for stability
+      const THROTTLE_MS = 40;
 
       while (true) {
         const { done, value } = await reader.read();

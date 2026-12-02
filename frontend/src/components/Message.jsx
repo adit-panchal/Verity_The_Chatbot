@@ -279,24 +279,26 @@ const Message = ({
                       <div
                         className={`markdown-wrapper ${streaming ? "is-streaming" : ""}`}
                       >
-                        <ReactMarkdown
-                          remarkPlugins={[remarkGfm, remarkMath]}
-                          rehypePlugins={[rehypeKatex]}
-                          components={{
-                            pre: ({ children }) => <>{children}</>,
-                            code: CodeBlock,
-                            p: ({ children }) => (
-                              <div className="markdown-paragraph">
-                                {children}
-                              </div>
-                            ),
-                            img: ({ src, alt }) => (
-                              <AiImage src={src} alt={alt} />
-                            ),
-                          }}
-                        >
-                          {chatDisplayContent}
-                        </ReactMarkdown>
+                        <div className="markdown-response-content">
+                          <ReactMarkdown
+                            remarkPlugins={[remarkGfm, remarkMath]}
+                            rehypePlugins={[rehypeKatex]}
+                            components={{
+                              pre: ({ children }) => <>{children}</>,
+                              code: CodeBlock,
+                              p: ({ children }) => (
+                                <div className="markdown-paragraph">
+                                  {children}
+                                </div>
+                              ),
+                              img: ({ src, alt }) => (
+                                <AiImage src={src} alt={alt} />
+                              ),
+                            }}
+                          >
+                            {chatDisplayContent}
+                          </ReactMarkdown>
+                        </div>
                         {streaming && <span className="blinking-cursor"></span>}
                       </div>
                     ) : (
