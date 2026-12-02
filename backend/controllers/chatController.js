@@ -47,8 +47,19 @@ const sendMessage = async (req, res) => {
       req.user ? "Authenticated" : "Not authenticated",
     );
 
-    const { chatId, message, useSearch, language, model } = req.body;
+    const {
+      chatId,
+      message,
+      useSearch,
+      language,
+      model,
+      editMessageId,
+    } = req.body;
     const userId = req.user ? req.user._id || req.user.id : null;
+
+    if (editMessageId && !chatId) {
+      return res.status(400).json({ message: "A chat is required to edit a prompt" });
+    }
 
     console.log("[ChatController] Received request:", {
       message: message ? `${message.substring(0, 50)}...` : "No message",
@@ -108,9 +119,42 @@ const sendMessage = async (req, res) => {
       });
     }
 
+    let editedMessage = null;
+    if (editMessageId) {
+      const editIndex = chat.messages.findIndex(
+        (chatMessage) =>
+          String(chatMessage.id || chatMessage._id) === String(editMessageId),
+      );
+      const targetMessage = chat.messages[editIndex];
+
+      if (editIndex < 0 || targetMessage?.role !== "user") {
+        return res.status(400).json({ message: "Prompt to edit was not found" });
+      }
+
+      const followingMessageIds = chat.messages
+        .slice(editIndex + 1)
+        .map((chatMessage) => chatMessage.id || chatMessage._id)
+        .filter(Boolean);
+
+      editedMessage = await Chat.updateMessageAndDeleteFollowing(
+        chat.id,
+        editMessageId,
+        message,
+        followingMessageIds,
+      );
+
+      if (!editedMessage) {
+        return res.status(404).json({ message: "Prompt to edit was not found" });
+      }
+
+      chat.messages = [...chat.messages.slice(0, editIndex), editedMessage];
+    }
+
     // Process attachments
-    const attachments = [];
-    let fileContext = "";
+    const attachments = editedMessage?.attachments
+      ? [...editedMessage.attachments]
+      : [];
+    let fileContext = editedMessage?.extractedText || "";
 
     if (req.files && req.files.length > 0) {
       console.log(
@@ -266,13 +310,22 @@ const sendMessage = async (req, res) => {
 
     // Save user message with attachments
     // Running this after headers are sent so the connection is already "live" for the user
-    const savedUserMsg = await Chat.addMessage(chat.id, {
-      role: "user",
-      content: displayMessage, // Save clean message to DB
-      attachments: attachments,
-      extractedText: fileContext || null,
-    });
-    chat.messages.push(savedUserMsg);
+    if (!editedMessage) {
+      const savedUserMsg = await Chat.addMessage(chat.id, {
+        role: "user",
+        content: displayMessage, // Save clean message to DB
+        attachments: attachments,
+        extractedText: fileContext || null,
+      });
+      chat.messages.push(savedUserMsg);
+      res.write(
+        `data: ${JSON.stringify({
+          chatId: chat.id,
+          messageId: savedUserMsg.id,
+          type: "user_message",
+        })}\n\n`,
+      );
+    }
 
     // 🎨 NEW: Check if this is a direct image generation command
     const trimmedVal = message ? message.trim() : "";
