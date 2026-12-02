@@ -22,11 +22,7 @@ const getChats = async (req, res) => {
     }
 
     const userId = req.user._id || req.user.id;
-    const chats = await Chat.find({ user: userId })
-      .select("_id title updatedAt createdAt")
-      .sort({ updatedAt: -1 })
-      .limit(50)
-      .lean();
+    const chats = await Chat.find({ user_id: userId });
     res.status(200).json(chats);
   } catch (err) {
     console.error("[ChatController] Error fetching chats:", err);
