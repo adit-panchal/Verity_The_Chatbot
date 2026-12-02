@@ -1,6 +1,8 @@
 const express = require("express");
-const axios = require("axios");
 const { protect } = require("../middleware/authMiddleware");
+const {
+  buildPollinationsImageUrl,
+} = require("../services/imageGenerationService");
 const router = express.Router();
 
 /**
@@ -16,10 +18,11 @@ router.get("/generate", protect, async (req, res) => {
   }
 
   const decodedPrompt = decodeURIComponent(prompt);
-  const currentSeed = seed || Math.floor(Math.random() * 1000000);
-
-  // Directly compile the Pollinations URL
-  const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(decodedPrompt)}?width=${width}&height=${height}&seed=${currentSeed}&nologo=true`;
+  const imageUrl = buildPollinationsImageUrl(decodedPrompt, {
+    width,
+    height,
+    seed,
+  });
 
   console.log(
     `[Pollinations] Redirecting to native browser renderer. Prompt: "${decodedPrompt.substring(0, 50)}..."`,

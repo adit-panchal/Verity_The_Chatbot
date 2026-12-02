@@ -12,6 +12,9 @@ const {
 } = require("../services/aiService");
 const { webSearch, formatSearchResults } = require("../services/searchService");
 const {
+  buildPollinationsImageUrl,
+} = require("../services/imageGenerationService");
+const {
   buildConversationContext,
   prepareMessagesForAPI,
 } = require("../services/contextService");
@@ -332,7 +335,9 @@ const sendMessage = async (req, res) => {
     if (trimmedVal.startsWith("/image ")) {
       const imagePrompt =
         trimmedVal.substring(7).trim() || "A beautiful landscape";
-      const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(imagePrompt)}?width=1024&height=1024&seed=${Date.now()}&nologo=true`;
+      const imageUrl = buildPollinationsImageUrl(imagePrompt, {
+        seed: Date.now(),
+      });
       const aiResponse = `![Generated Image for: ${imagePrompt}](${imageUrl})\n\n*Here is the image you requested based on the prompt: "${imagePrompt}"*`;
 
       if (res.writable) {
