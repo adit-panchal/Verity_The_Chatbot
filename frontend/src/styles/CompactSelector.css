@@ -43,7 +43,8 @@
   position: absolute;
   bottom: calc(100% + 8px);
   right: 0; /* Align to right since it's on the right side */
-  width: 180px;
+  min-width: 220px;
+  width: max-content;
   background: var(--bg-primary);
   border: 1px solid var(--border-light);
   border-radius: 12px;

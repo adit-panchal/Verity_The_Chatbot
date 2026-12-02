@@ -50,6 +50,7 @@ export const authService = {
 };
 
 export const chatService = {
+  getModels: () => api.get("/chats/models"),
   getChats: () => api.get("/chats"),
   getChatById: (id) => api.get(`/chats/${id}`),
   sendMessage: (message, chatId, useSearch = false, files = []) => {

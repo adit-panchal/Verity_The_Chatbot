@@ -31,7 +31,8 @@ const ChatBox = ({
   onExportPDF,
   onEditMessage,
   onRegenerateMessage,
-  selectedModel = "gpt-3.5-turbo",
+  availableModels = [],
+  selectedModel = "openai/gpt-oss-20b",
   onModelChange,
   onOpenUpgrade,
 }) => {
@@ -354,7 +355,8 @@ const ChatBox = ({
                   title="Change Model"
                 >
                   <span className="current-model-name">
-                    {selectedModel === "gpt-4" ? "3.3" : "3.1"}
+                    {availableModels.find((m) => m.id === selectedModel)
+                      ?.shortName || selectedModel}
                   </span>
                   <ChevronUp
                     size={14}
@@ -364,44 +366,42 @@ const ChatBox = ({
 
                 {showModelMenu && (
                   <div className="model-dropdown-menu">
-                    <button
-                      type="button"
-                      className={`model-menu-item ${selectedModel === "gpt-3.5-turbo" ? "active" : ""}`}
-                      onClick={() => {
-                        onModelChange && onModelChange("gpt-3.5-turbo");
-                        setShowModelMenu(false);
-                      }}
-                    >
-                      <div className="model-item-left">
-                        <Sparkles size={14} />
-                        Llama 3.1
-                      </div>
-                      <span className="model-tag">Fast</span>
-                    </button>
+                    {availableModels.map((modelItem) => {
+                      const isLocked =
+                        modelItem.tier === "pro" &&
+                        (!activePlan || activePlan.id === "free");
+                      const isActive = selectedModel === modelItem.id;
 
-                    <button
-                      type="button"
-                      className={`model-menu-item ${selectedModel === "gpt-4" ? "active" : ""}`}
-                      onClick={() => {
-                        if (!activePlan || activePlan.id === "free") {
-                          onOpenUpgrade && onOpenUpgrade();
-                          setShowModelMenu(false);
-                        } else {
-                          onModelChange && onModelChange("gpt-4");
-                          setShowModelMenu(false);
-                        }
-                      }}
-                    >
-                      <div className="model-item-left">
-                        <Zap size={14} />
-                        Llama 3.3
-                      </div>
-                      {!activePlan || activePlan.id === "free" ? (
-                        <Lock size={12} className="lock-icon-menu" />
-                      ) : (
-                        <span className="model-tag">Pro</span>
-                      )}
-                    </button>
+                      return (
+                        <button
+                          key={modelItem.id}
+                          type="button"
+                          className={`model-menu-item ${isActive ? "active" : ""}`}
+                          onClick={() => {
+                            if (isLocked) {
+                              onOpenUpgrade && onOpenUpgrade();
+                            } else {
+                              onModelChange && onModelChange(modelItem.id);
+                            }
+                            setShowModelMenu(false);
+                          }}
+                        >
+                          <div className="model-item-left">
+                            {modelItem.tier === "pro" ? (
+                              <Zap size={14} />
+                            ) : (
+                              <Sparkles size={14} />
+                            )}
+                            {modelItem.name}
+                          </div>
+                          {isLocked ? (
+                            <Lock size={12} className="lock-icon-menu" />
+                          ) : (
+                            <span className="model-tag">{modelItem.tag}</span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>

@@ -93,23 +93,32 @@ const getChatCompletionStream = async (
       let models = [];
 
       // Select models based on preference
+      const freeFallbacks = [
+        "openai/gpt-oss-20b",
+        "llama-3.1-8b-instant",
+        "qwen/qwen3.8-27b",
+      ];
+      const proFallbacks = [
+        "qwen/qwen3.8-27b",
+        "openai/gpt-oss-120b",
+        "llama-3.3-70b-versatile",
+        "openai/gpt-oss-20b",
+      ];
+
       if (modelPreference === "gpt-4") {
         console.log(
           "[AI-Service] High-intelligence model requested (Pro/Enterprise)",
         );
-        models = [
-          "qwen/qwen3.8-27b",
-          "openai/gpt-oss-120b",
-          "openai/gpt-oss-20b",
-          "llama-3.3-70b-versatile",
-        ];
-      } else {
+        models = proFallbacks;
+      } else if (!modelPreference || modelPreference === "gpt-3.5-turbo") {
         console.log("[AI-Service] Standard model requested (Free/Basic)");
+        models = freeFallbacks;
+      } else {
+        console.log(`[AI-Service] Specific model requested: ${modelPreference}`);
+        const pool = [...proFallbacks, ...freeFallbacks];
         models = [
-          "openai/gpt-oss-20b",
-          "qwen/qwen3.8-27b",
-          "llama-3.1-8b-instant",
-          "llama-3.3-70b-versatile",
+          modelPreference,
+          ...pool.filter((m) => m !== modelPreference),
         ];
       }
 
@@ -335,4 +344,92 @@ const generateChatTitle = async (firstMessage) => {
   }
 };
 
-module.exports = { getChatCompletionStream, generateChatTitle };
+const CHAT_MODEL_CATALOG = {
+  "openai/gpt-oss-20b": {
+    id: "openai/gpt-oss-20b",
+    name: "GPT-OSS 20B",
+    shortName: "OSS 20B",
+    tag: "Fast",
+    tier: "free",
+  },
+  "llama-3.1-8b-instant": {
+    id: "llama-3.1-8b-instant",
+    name: "Llama 3.1 8B",
+    shortName: "Llama 3.1",
+    tag: "Fast",
+    tier: "free",
+  },
+  "qwen/qwen3.8-27b": {
+    id: "qwen/qwen3.8-27b",
+    name: "Qwen 3.8 27B",
+    shortName: "Qwen 3.8",
+    tag: "Pro",
+    tier: "pro",
+  },
+  "openai/gpt-oss-120b": {
+    id: "openai/gpt-oss-120b",
+    name: "GPT-OSS 120B",
+    shortName: "OSS 120B",
+    tag: "Pro",
+    tier: "pro",
+  },
+  "llama-3.3-70b-versatile": {
+    id: "llama-3.3-70b-versatile",
+    name: "Llama 3.3 70B",
+    shortName: "Llama 3.3",
+    tag: "Pro",
+    tier: "pro",
+  },
+  "meta-llama/llama-4-scout-17b-16e-instruct": {
+    id: "meta-llama/llama-4-scout-17b-16e-instruct",
+    name: "Llama 4 Scout",
+    shortName: "L4 Scout",
+    tag: "Pro",
+    tier: "pro",
+  },
+  "meta-llama/llama-4-maverick-17b-128e-instruct": {
+    id: "meta-llama/llama-4-maverick-17b-128e-instruct",
+    name: "Llama 4 Maverick",
+    shortName: "L4 Mav",
+    tag: "Pro",
+    tier: "pro",
+  },
+};
+
+const NON_CHAT_MODEL_PATTERN = /whisper|orpheus|prompt-guard|safeguard|allam/i;
+
+const getAvailableModels = async () => {
+  const fallback = [
+    CHAT_MODEL_CATALOG["openai/gpt-oss-20b"],
+    CHAT_MODEL_CATALOG["qwen/qwen3.8-27b"],
+    CHAT_MODEL_CATALOG["openai/gpt-oss-120b"],
+  ];
+
+  if (!groq) return fallback;
+
+  try {
+    const response = await groq.models.list();
+    const models = (response?.data || [])
+      .map((m) => m.id)
+      .filter((id) => id && !NON_CHAT_MODEL_PATTERN.test(id))
+      .map(
+        (id) =>
+          CHAT_MODEL_CATALOG[id] || {
+            id,
+            name: id.split("/").pop(),
+            shortName: id.split("/").pop().slice(0, 12),
+            tag: "Pro",
+            tier: "pro",
+          },
+      );
+
+    // Ensure free/fast models appear before pro models
+    models.sort((a, b) => (a.tier === b.tier ? 0 : a.tier === "free" ? -1 : 1));
+    return models.length > 0 ? models : fallback;
+  } catch (error) {
+    console.warn("[AI-Service] Failed to list Groq models:", error.message);
+    return fallback;
+  }
+};
+
+module.exports = { getChatCompletionStream, generateChatTitle, getAvailableModels };

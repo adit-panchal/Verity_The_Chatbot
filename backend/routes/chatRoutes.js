@@ -3,6 +3,7 @@ const router = express.Router();
 const upload = require("../config/multer");
 const {
   getChats,
+  getModels,
   sendMessage,
   getChatById,
   deleteChat,
@@ -33,6 +34,8 @@ router
   // 👉 ADDED chatLimiter BEFORE file uploads and message processing
   .post(protect, chatLimiter, uploadMiddleware, sendMessage)
   .delete(protect, clearChats);
+
+router.get("/models", getModels);
 
 router
   .route("/:id")

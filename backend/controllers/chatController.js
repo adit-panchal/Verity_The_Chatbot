@@ -7,6 +7,7 @@ const mammoth = require("mammoth"); // Import mammoth for .docx
 const {
   getChatCompletionStream,
   generateChatTitle,
+  getAvailableModels,
 } = require("../services/aiService");
 const { webSearch, formatSearchResults } = require("../services/searchService");
 const {
@@ -530,8 +531,19 @@ const clearChats = async (req, res) => {
   }
 };
 
+const getModels = async (req, res) => {
+  try {
+    const models = await getAvailableModels();
+    res.status(200).json(models);
+  } catch (err) {
+    console.error("[ChatController] Error fetching models:", err);
+    res.status(500).json({ message: "Error fetching available models" });
+  }
+};
+
 module.exports = {
   getChats,
+  getModels,
   sendMessage,
   getChatById,
   deleteChat,

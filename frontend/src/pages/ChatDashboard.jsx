@@ -22,6 +22,30 @@ import DeleteConfirmationModal from "../components/DeleteConfirmationModal";
 import { useAuth } from "../context/AuthContext";
 import "../styles/ChatDashboard.css";
 
+const DEFAULT_MODELS = [
+  {
+    id: "openai/gpt-oss-20b",
+    name: "GPT-OSS 20B",
+    shortName: "OSS 20B",
+    tag: "Fast",
+    tier: "free",
+  },
+  {
+    id: "qwen/qwen3.8-27b",
+    name: "Qwen 3.8 27B",
+    shortName: "Qwen 3.8",
+    tag: "Pro",
+    tier: "pro",
+  },
+  {
+    id: "openai/gpt-oss-120b",
+    name: "GPT-OSS 120B",
+    shortName: "OSS 120B",
+    tag: "Pro",
+    tier: "pro",
+  },
+];
+
 const PLAN_LIMITS = {
   free: { maxMessages: 10, allowUploads: false, allowGpt4: false },
   pro: { maxMessages: 100, allowUploads: true, allowGpt4: true },
@@ -38,10 +62,29 @@ const ChatDashboard = () => {
   const [abortController, setAbortController] = useState(null);
   const { user, activePlan, loading: authLoading } = useAuth();
 
-  // Initialize model from localStorage or default to basic
+  const [availableModels, setAvailableModels] = useState(DEFAULT_MODELS);
+
+  // Initialize model from localStorage or default to first free model
   const [selectedModel, setSelectedModel] = useState(() => {
-    return localStorage.getItem("selectedModel") || "gpt-3.5-turbo";
+    const saved = localStorage.getItem("selectedModel");
+    if (!saved || saved === "gpt-3.5-turbo") return "openai/gpt-oss-20b";
+    if (saved === "gpt-4") return "qwen/qwen3.8-27b";
+    return saved;
   });
+
+  // Load live model catalog from backend
+  useEffect(() => {
+    chatService
+      .getModels()
+      .then(({ data }) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setAvailableModels(data);
+        }
+      })
+      .catch((err) => {
+        console.warn("[Models] Using default model list:", err.message);
+      });
+  }, []);
 
   // Persist model selection
   useEffect(() => {
@@ -50,17 +93,28 @@ const ChatDashboard = () => {
     }
   }, [selectedModel]);
 
-  // Validate model against plan (revert if plan expires)
+  // Validate model against available models and plan (revert if plan expires)
   useEffect(() => {
     if (authLoading) return;
 
+    const currentModelObj = availableModels.find((m) => m.id === selectedModel);
+    const defaultFreeModel =
+      availableModels.find((m) => m.tier === "free")?.id ||
+      availableModels[0]?.id ||
+      "openai/gpt-oss-20b";
+
+    if (!currentModelObj) {
+      setSelectedModel(defaultFreeModel);
+      return;
+    }
+
     if (
       (!activePlan || activePlan.id === "free") &&
-      selectedModel === "gpt-4"
+      currentModelObj.tier === "pro"
     ) {
-      setSelectedModel("gpt-3.5-turbo");
+      setSelectedModel(defaultFreeModel);
     }
-  }, [activePlan, selectedModel, authLoading]);
+  }, [activePlan, selectedModel, authLoading, availableModels]);
 
   // App State
   const { language: currentLanguage, changeLanguage: setCurrentLanguage } =
@@ -231,6 +285,7 @@ const ChatDashboard = () => {
         if (currentChatId) body.append("chatId", currentChatId);
         body.append("useSearch", useSearch);
         body.append("language", currentLanguage);
+        body.append("model", selectedModel);
         files.forEach((file) => {
           body.append("files", file);
         });
@@ -499,7 +554,12 @@ const ChatDashboard = () => {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ message: userMessage, chatId: currentChatId }),
+        body: JSON.stringify({
+          message: userMessage,
+          chatId: currentChatId,
+          language: currentLanguage,
+          model: selectedModel,
+        }),
         signal: controller.signal,
       });
 
@@ -688,6 +748,7 @@ const ChatDashboard = () => {
             onEditMessage={handleEditMessage}
             onRegenerateMessage={handleRegenerateMessage}
             // New Props for Plan Features
+            availableModels={availableModels}
             selectedModel={selectedModel}
             onModelChange={setSelectedModel}
             onOpenUpgrade={() => setShowUpgradeModal(true)}
