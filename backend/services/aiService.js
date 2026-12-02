@@ -349,51 +349,65 @@ const CHAT_MODEL_CATALOG = {
     id: "openai/gpt-oss-20b",
     name: "GPT-OSS 20B",
     shortName: "OSS 20B",
-    tag: "Fast",
+    tag: "Free",
     tier: "free",
   },
   "llama-3.1-8b-instant": {
     id: "llama-3.1-8b-instant",
     name: "Llama 3.1 8B",
     shortName: "Llama 3.1",
-    tag: "Fast",
-    tier: "free",
+    tag: "Pro",
+    tier: "pro",
   },
   "qwen/qwen3.8-27b": {
     id: "qwen/qwen3.8-27b",
     name: "Qwen 3.8 27B",
     shortName: "Qwen 3.8",
-    tag: "Pro",
-    tier: "pro",
+    tag: "Enterprise",
+    tier: "enterprise",
   },
   "openai/gpt-oss-120b": {
     id: "openai/gpt-oss-120b",
     name: "GPT-OSS 120B",
     shortName: "OSS 120B",
-    tag: "Pro",
-    tier: "pro",
+    tag: "Enterprise",
+    tier: "enterprise",
   },
   "llama-3.3-70b-versatile": {
     id: "llama-3.3-70b-versatile",
     name: "Llama 3.3 70B",
     shortName: "Llama 3.3",
-    tag: "Pro",
-    tier: "pro",
+    tag: "Enterprise",
+    tier: "enterprise",
   },
   "meta-llama/llama-4-scout-17b-16e-instruct": {
     id: "meta-llama/llama-4-scout-17b-16e-instruct",
     name: "Llama 4 Scout",
     shortName: "L4 Scout",
-    tag: "Pro",
-    tier: "pro",
+    tag: "Enterprise",
+    tier: "enterprise",
   },
   "meta-llama/llama-4-maverick-17b-128e-instruct": {
     id: "meta-llama/llama-4-maverick-17b-128e-instruct",
     name: "Llama 4 Maverick",
     shortName: "L4 Mav",
-    tag: "Pro",
-    tier: "pro",
+    tag: "Enterprise",
+    tier: "enterprise",
   },
+};
+
+const TIER_RANK = { free: 0, pro: 1, enterprise: 2 };
+
+const isModelAllowedForPlan = (modelId, plan = "free") => {
+  if (!modelId || modelId === "default" || modelId === "gpt-3.5-turbo") {
+    return true;
+  }
+  const userRank = TIER_RANK[(plan || "free").toLowerCase()] ?? 0;
+  if (modelId === "gpt-4") {
+    return userRank >= TIER_RANK.enterprise;
+  }
+  const modelTier = CHAT_MODEL_CATALOG[modelId]?.tier || "enterprise";
+  return userRank >= (TIER_RANK[modelTier] ?? TIER_RANK.enterprise);
 };
 
 const NON_CHAT_MODEL_PATTERN = /whisper|orpheus|prompt-guard|safeguard|allam/i;
@@ -413,8 +427,8 @@ const getAvailableModels = async () => {
         id,
         name: id.split("/").pop(),
         shortName: id.split("/").pop().slice(0, 12),
-        tag: "Pro",
-        tier: "pro",
+        tag: "Enterprise",
+        tier: "enterprise",
       }));
 
     return [...catalogList, ...extras];
@@ -424,4 +438,9 @@ const getAvailableModels = async () => {
   }
 };
 
-module.exports = { getChatCompletionStream, generateChatTitle, getAvailableModels };
+module.exports = {
+  getChatCompletionStream,
+  generateChatTitle,
+  getAvailableModels,
+  isModelAllowedForPlan,
+};

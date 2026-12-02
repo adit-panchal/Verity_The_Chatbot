@@ -22,55 +22,57 @@ import DeleteConfirmationModal from "../components/DeleteConfirmationModal";
 import { useAuth } from "../context/AuthContext";
 import "../styles/ChatDashboard.css";
 
+const TIER_RANK = { free: 0, pro: 1, enterprise: 2 };
+
 const DEFAULT_MODELS = [
   {
     id: "openai/gpt-oss-20b",
     name: "GPT-OSS 20B",
     shortName: "OSS 20B",
-    tag: "Fast",
+    tag: "Free",
     tier: "free",
   },
   {
     id: "llama-3.1-8b-instant",
     name: "Llama 3.1 8B",
     shortName: "Llama 3.1",
-    tag: "Fast",
-    tier: "free",
+    tag: "Pro",
+    tier: "pro",
   },
   {
     id: "qwen/qwen3.8-27b",
     name: "Qwen 3.8 27B",
     shortName: "Qwen 3.8",
-    tag: "Pro",
-    tier: "pro",
+    tag: "Enterprise",
+    tier: "enterprise",
   },
   {
     id: "openai/gpt-oss-120b",
     name: "GPT-OSS 120B",
     shortName: "OSS 120B",
-    tag: "Pro",
-    tier: "pro",
+    tag: "Enterprise",
+    tier: "enterprise",
   },
   {
     id: "llama-3.3-70b-versatile",
     name: "Llama 3.3 70B",
     shortName: "Llama 3.3",
-    tag: "Pro",
-    tier: "pro",
+    tag: "Enterprise",
+    tier: "enterprise",
   },
   {
     id: "meta-llama/llama-4-scout-17b-16e-instruct",
     name: "Llama 4 Scout",
     shortName: "L4 Scout",
-    tag: "Pro",
-    tier: "pro",
+    tag: "Enterprise",
+    tier: "enterprise",
   },
   {
     id: "meta-llama/llama-4-maverick-17b-128e-instruct",
     name: "Llama 4 Maverick",
     shortName: "L4 Mav",
-    tag: "Pro",
-    tier: "pro",
+    tag: "Enterprise",
+    tier: "enterprise",
   },
 ];
 
@@ -122,15 +124,28 @@ const ChatDashboard = () => {
     }
   }, [selectedModel]);
 
-  // Validate model against available models
+  // Validate model against available models and active plan tier
   useEffect(() => {
     if (authLoading) return;
 
+    const userTier = activePlan?.id || "free";
+    const userRank = TIER_RANK[userTier] ?? 0;
+    const defaultFreeModel =
+      availableModels.find((m) => m.tier === "free")?.id ||
+      availableModels[0]?.id ||
+      "openai/gpt-oss-20b";
+
     const currentModelObj = availableModels.find((m) => m.id === selectedModel);
     if (!currentModelObj) {
-      setSelectedModel(availableModels[0]?.id || "openai/gpt-oss-20b");
+      setSelectedModel(defaultFreeModel);
+      return;
     }
-  }, [selectedModel, authLoading, availableModels]);
+
+    const modelRank = TIER_RANK[currentModelObj.tier] ?? 2;
+    if (modelRank > userRank) {
+      setSelectedModel(defaultFreeModel);
+    }
+  }, [activePlan, selectedModel, authLoading, availableModels]);
 
   // App State
   const { language: currentLanguage, changeLanguage: setCurrentLanguage } =

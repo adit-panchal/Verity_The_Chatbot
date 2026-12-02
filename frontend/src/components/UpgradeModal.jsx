@@ -154,7 +154,7 @@ const UpgradeModal = ({ isOpen, onClose }) => {
       iconType: "Star",
       features: [
         "10 Messages / Day",
-        "Basic Model (Llama 3.1)",
+        "GPT-OSS 20B Model",
         "No File Uploads",
         "Standard Speed",
       ],
@@ -167,7 +167,7 @@ const UpgradeModal = ({ isOpen, onClose }) => {
       iconType: "Zap",
       features: [
         "100 Messages / Day",
-        "Advanced Model (Llama 3.3 70B)",
+        "GPT-OSS 20B & Llama 3.1 8B Models",
         "File Uploads Included",
         "Priority Speed",
       ],
@@ -181,7 +181,7 @@ const UpgradeModal = ({ isOpen, onClose }) => {
       iconType: "Building",
       features: [
         "Unlimited Messages",
-        "Advanced Model (Llama 3.3 70B)",
+        "All AI Models Unlocked (7+ Models)",
         "File Uploads Included",
         "24/7 Dedicated Support",
       ],

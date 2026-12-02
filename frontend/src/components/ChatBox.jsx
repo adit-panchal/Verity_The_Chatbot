@@ -346,6 +346,10 @@ const ChatBox = ({
                 {showModelMenu && (
                   <div className="model-dropdown-menu">
                     {availableModels.map((modelItem) => {
+                      const tierRank = { free: 0, pro: 1, enterprise: 2 };
+                      const userRank = tierRank[activePlan?.id || "free"] ?? 0;
+                      const modelRank = tierRank[modelItem.tier] ?? 2;
+                      const isLocked = modelRank > userRank;
                       const isActive = selectedModel === modelItem.id;
 
                       return (
@@ -354,19 +358,30 @@ const ChatBox = ({
                           type="button"
                           className={`model-menu-item ${isActive ? "active" : ""}`}
                           onClick={() => {
-                            onModelChange && onModelChange(modelItem.id);
+                            if (isLocked) {
+                              onOpenUpgrade && onOpenUpgrade();
+                            } else {
+                              onModelChange && onModelChange(modelItem.id);
+                            }
                             setShowModelMenu(false);
                           }}
                         >
                           <div className="model-item-left">
-                            {modelItem.tier === "pro" ? (
-                              <Zap size={14} />
-                            ) : (
+                            {modelItem.tier === "free" ? (
                               <Sparkles size={14} />
+                            ) : (
+                              <Zap size={14} />
                             )}
                             {modelItem.name}
                           </div>
-                          <span className="model-tag">{modelItem.tag}</span>
+                          {isLocked ? (
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                              <span className="model-tag">{modelItem.tag}</span>
+                              <Lock size={12} className="lock-icon-menu" />
+                            </span>
+                          ) : (
+                            <span className="model-tag">{modelItem.tag}</span>
+                          )}
                         </button>
                       );
                     })}

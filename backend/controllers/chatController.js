@@ -8,6 +8,7 @@ const {
   getChatCompletionStream,
   generateChatTitle,
   getAvailableModels,
+  isModelAllowedForPlan,
 } = require("../services/aiService");
 const { webSearch, formatSearchResults } = require("../services/searchService");
 const {
@@ -62,6 +63,13 @@ const sendMessage = async (req, res) => {
       return res
         .status(400)
         .json({ message: "Please add a message or attach files" });
+    }
+
+    const userPlan = req.user?.subscription || "free";
+    if (!isModelAllowedForPlan(model, userPlan)) {
+      return res.status(403).json({
+        message: `Your current ${userPlan} plan does not include access to ${model}. Please upgrade your plan.`,
+      });
     }
 
     let chat;
