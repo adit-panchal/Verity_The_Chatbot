@@ -10,6 +10,45 @@ const generateToken = (id) => {
   });
 };
 
+const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+
+const resolveActiveSubscription = async (user) => {
+  const settings =
+    user?.settings && typeof user.settings === "object" ? user.settings : {};
+  const planActivatedAt = settings.planActivatedAt
+    ? Number(settings.planActivatedAt)
+    : null;
+  const planExpiry = settings.planExpiry ? Number(settings.planExpiry) : null;
+
+  if (
+    user.subscription &&
+    user.subscription !== "free" &&
+    planExpiry &&
+    Date.now() >= planExpiry
+  ) {
+    const nextSettings = {
+      ...settings,
+      planActivatedAt: null,
+      planExpiry: null,
+    };
+    await UserService.update(user.id, {
+      subscription: "free",
+      settings: nextSettings,
+    });
+    return {
+      subscription: "free",
+      planActivatedAt: null,
+      planExpiry: null,
+    };
+  }
+
+  return {
+    subscription: user.subscription || "free",
+    planActivatedAt,
+    planExpiry,
+  };
+};
+
 // @desc    Register a user
 // @route   POST /api/auth/register
 // @access  Public
@@ -97,13 +136,16 @@ const loginUser = async (req, res) => {
 
     if (isMatch) {
       console.log(`[Auth] Login successful: ${email}`);
+      const planInfo = await resolveActiveSubscription(user);
       const token = generateToken(user.id);
       return res.status(200).json({
         _id: user.id,
         name: user.name,
         email: user.email,
         role: user.role,
-        subscription: user.subscription,
+        subscription: planInfo.subscription,
+        planActivatedAt: planInfo.planActivatedAt,
+        planExpiry: planInfo.planExpiry,
         workType: user.work_type,
         nickname: user.nickname || "",
         notifications: user.notifications,
@@ -130,12 +172,16 @@ const getMe = async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
 
+    const planInfo = await resolveActiveSubscription(user);
+
     res.status(200).json({
       _id: user.id,
       name: user.name,
       email: user.email,
       role: user.role,
-      subscription: user.subscription,
+      subscription: planInfo.subscription,
+      planActivatedAt: planInfo.planActivatedAt,
+      planExpiry: planInfo.planExpiry,
       workType: user.work_type,
       nickname: user.nickname || "",
       notifications: user.notifications,
@@ -171,8 +217,28 @@ const updateUserProfile = async (req, res) => {
     if (req.body.workType !== undefined) updateData.work_type = req.body.workType;
     if (req.body.nickname !== undefined) updateData.nickname = req.body.nickname;
     if (req.body.role !== undefined) updateData.role = req.body.role;
-    if (req.body.subscription !== undefined)
-      updateData.subscription = req.body.subscription;
+    if (req.body.subscription !== undefined) {
+      const nextSub = req.body.subscription;
+      updateData.subscription = nextSub;
+      const currentSettings =
+        user.settings && typeof user.settings === "object" ? user.settings : {};
+
+      if (nextSub === "free" || !nextSub) {
+        updateData.subscription = "free";
+        updateData.settings = {
+          ...currentSettings,
+          planActivatedAt: null,
+          planExpiry: null,
+        };
+      } else {
+        const now = Date.now();
+        updateData.settings = {
+          ...currentSettings,
+          planActivatedAt: req.body.planActivatedAt || now,
+          planExpiry: req.body.planExpiry || now + THIRTY_DAYS_MS,
+        };
+      }
+    }
     if (req.body.notifications !== undefined)
       updateData.notifications = req.body.notifications;
     if (req.body.preferences !== undefined)
@@ -184,6 +250,10 @@ const updateUserProfile = async (req, res) => {
 
     // Update user
     const updatedUser = await UserService.update(req.user.id, updateData);
+    const updatedSettings =
+      updatedUser.settings && typeof updatedUser.settings === "object"
+        ? updatedUser.settings
+        : {};
 
     console.log("[UpdateProfile] User updated successfully");
 
@@ -193,6 +263,8 @@ const updateUserProfile = async (req, res) => {
       email: updatedUser.email,
       role: updatedUser.role,
       subscription: updatedUser.subscription,
+      planActivatedAt: updatedSettings.planActivatedAt || null,
+      planExpiry: updatedSettings.planExpiry || null,
       workType: updatedUser.work_type,
       nickname: updatedUser.nickname || "",
       notifications: updatedUser.notifications,

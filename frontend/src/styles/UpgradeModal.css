@@ -245,6 +245,83 @@
   opacity: 0.5;
 }
 
+.cancel-plan-section {
+  margin-top: 0.75rem;
+}
+
+.cancel-plan-btn {
+  width: 100%;
+  padding: 0.65rem 1rem;
+  border-radius: var(--radius-lg);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  background: transparent;
+  color: #ef4444;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+.cancel-plan-btn:hover {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: #ef4444;
+}
+
+.cancel-confirm-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-radius: var(--radius-lg);
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.cancel-confirm-text {
+  font-size: 0.85rem;
+  color: var(--text-primary);
+  text-align: center;
+}
+
+.cancel-confirm-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.cancel-confirm-btn,
+.cancel-keep-btn {
+  flex: 1;
+  padding: 0.5rem;
+  border-radius: var(--radius-md);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+}
+
+.cancel-confirm-btn {
+  background: #ef4444;
+  color: white;
+}
+
+.cancel-confirm-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.cancel-keep-btn {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-light);
+}
+
+.cancel-error-text {
+  margin-top: 0.4rem;
+  font-size: 0.8rem;
+  color: #ef4444;
+  text-align: center;
+}
+
 /* Payment Section Styles */
 .payment-container {
   display: flex;

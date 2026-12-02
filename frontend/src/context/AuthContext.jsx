@@ -27,6 +27,35 @@ export const AuthProvider = ({ children }) => {
   // Single source of truth for the active plan across the entire app
   const [activePlan, setActivePlanState] = useState(null);
 
+  const expireSubscriptionOnBackend = useCallback(async () => {
+    try {
+      const storedUser = sessionStorage.getItem("user");
+      if (!storedUser) return;
+      const parsed = JSON.parse(storedUser);
+      if (!parsed?.token) return;
+
+      const updatedLocal = {
+        ...parsed,
+        subscription: "free",
+        planActivatedAt: null,
+        planExpiry: null,
+      };
+      sessionStorage.setItem("user", JSON.stringify(updatedLocal));
+      setUser(updatedLocal);
+
+      await fetch(`${API_BASE_PATH}/auth/profile`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${parsed.token}`,
+        },
+        body: JSON.stringify({ subscription: "free" }),
+      });
+    } catch (err) {
+      console.error("[AuthContext] Failed to sync expired plan:", err);
+    }
+  }, []);
+
   // Check and validate the plan from sessionStorage
   const checkPlanStatus = useCallback(() => {
     try {
@@ -34,13 +63,16 @@ export const AuthProvider = ({ children }) => {
       if (savedPlan && savedPlan !== "null" && savedPlan !== "undefined") {
         const planData = JSON.parse(savedPlan);
         if (planData && planData.expiryDate) {
-          const now = new Date().getTime();
-          if (now < planData.expiryDate) {
+          const now = Date.now();
+          if (now < Number(planData.expiryDate)) {
             setActivePlanState(planData);
             return;
           }
-          // Plan expired
+          // Plan expired — clear locally AND sync free tier to backend
           sessionStorage.removeItem("activePlan");
+          setActivePlanState(null);
+          expireSubscriptionOnBackend();
+          return;
         }
       }
       setActivePlanState(null);
@@ -49,7 +81,7 @@ export const AuthProvider = ({ children }) => {
       sessionStorage.removeItem("activePlan");
       setActivePlanState(null);
     }
-  }, []);
+  }, [expireSubscriptionOnBackend]);
 
   // Wrapper that also persists to sessionStorage
   const setActivePlan = useCallback((plan) => {
@@ -72,39 +104,49 @@ export const AuthProvider = ({ children }) => {
       return;
     }
 
-    // User has a paid subscription — check if activePlan exists in sessionStorage
+    const backendExpiry = userData?.planExpiry ? Number(userData.planExpiry) : null;
+    if (backendExpiry && Date.now() >= backendExpiry) {
+      sessionStorage.removeItem("activePlan");
+      setActivePlanState(null);
+      return;
+    }
+
     const savedPlan = sessionStorage.getItem("activePlan");
+    let existingExpiry = null;
+    let existingActivation = null;
     if (savedPlan && savedPlan !== "null" && savedPlan !== "undefined") {
       try {
-        const planData = JSON.parse(savedPlan);
-        if (planData && planData.expiryDate) {
-          const now = new Date().getTime();
-          if (now < planData.expiryDate) {
-            // Valid, non-expired plan
-            setActivePlanState(planData);
-            return;
-          }
+        const parsed = JSON.parse(savedPlan);
+        if (parsed?.id === subscription && parsed?.expiryDate) {
+          existingExpiry = Number(parsed.expiryDate);
+          existingActivation = parsed.activationDate ? Number(parsed.activationDate) : null;
         }
-        // Plan expired — clear it
-        sessionStorage.removeItem("activePlan");
-        setActivePlanState(null);
       } catch {
-        sessionStorage.removeItem("activePlan");
-        setActivePlanState(null);
+        // Ignore corrupt savedPlan
       }
-    } else {
-      // Backend says paid subscription but no activePlan in sessionStorage
-      // This happens after DB changes or fresh login — create a plan entry
-      const newPlan = {
-        id: subscription,
-        name: subscription.charAt(0).toUpperCase() + subscription.slice(1),
-        activationDate: new Date().getTime(),
-        expiryDate: new Date().getTime() + 30 * 24 * 60 * 60 * 1000, // 30 days
-        status: "active",
-      };
-      sessionStorage.setItem("activePlan", JSON.stringify(newPlan));
-      setActivePlanState(newPlan);
     }
+
+    const expiryDate =
+      backendExpiry || existingExpiry || Date.now() + 30 * 24 * 60 * 60 * 1000;
+
+    if (Date.now() >= expiryDate) {
+      sessionStorage.removeItem("activePlan");
+      setActivePlanState(null);
+      return;
+    }
+
+    const syncedPlan = {
+      id: subscription,
+      name: subscription.charAt(0).toUpperCase() + subscription.slice(1),
+      activationDate:
+        (userData?.planActivatedAt ? Number(userData.planActivatedAt) : null) ||
+        existingActivation ||
+        Date.now(),
+      expiryDate,
+      status: "active",
+    };
+    sessionStorage.setItem("activePlan", JSON.stringify(syncedPlan));
+    setActivePlanState(syncedPlan);
   }, []);
 
   // Auto-sync user profile from backend on mount, then sync plan
@@ -176,6 +218,37 @@ export const AuthProvider = ({ children }) => {
     });
   };
 
+  const cancelPlan = useCallback(async () => {
+    const storedUser = sessionStorage.getItem("user");
+    const parsed = storedUser ? JSON.parse(storedUser) : null;
+    const token = parsed?.token || user?.token;
+    if (!token) {
+      throw new Error("You must be logged in to cancel your plan.");
+    }
+
+    const response = await fetch(`${API_BASE_PATH}/auth/profile`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ subscription: "free" }),
+    });
+
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData.message || "Failed to cancel subscription.");
+    }
+
+    const updatedUser = await response.json();
+    const mergedUser = { ...parsed, ...updatedUser, token: updatedUser.token || token };
+    sessionStorage.setItem("user", JSON.stringify(mergedUser));
+    sessionStorage.removeItem("activePlan");
+    setUser(mergedUser);
+    setActivePlanState(null);
+    return mergedUser;
+  }, [user]);
+
   const logout = () => {
     sessionStorage.removeItem("user");
     sessionStorage.removeItem("activePlan");
@@ -194,6 +267,7 @@ export const AuthProvider = ({ children }) => {
         activePlan,
         setActivePlan,
         checkPlanStatus,
+        cancelPlan,
       }}
     >
       {children}
