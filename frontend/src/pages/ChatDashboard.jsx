@@ -665,14 +665,48 @@ const ChatDashboard = () => {
     }
   };
 
-  const handleEditMessage = (messageIndex, newContent) => {
+  const handleEditMessage = async (messageIndex, newContent) => {
     const message = currentChat?.messages?.[messageIndex];
-    const editMessageId = message?.id || message?._id;
+    let editMessageId = message?.id || message?._id;
     const chatId = message?.chat_id || getChatId(currentChat);
 
-    if (message?.role !== "user" || !editMessageId || !chatId) {
+    if (message?.role !== "user" || !chatId) {
       setError("This prompt cannot be edited until its chat is saved.");
       return;
+    }
+
+    if (!editMessageId) {
+      try {
+        const { data } = await chatService.getChatById(chatId);
+        const savedMessage = data?.messages?.[messageIndex];
+        editMessageId = savedMessage?.id || savedMessage?._id;
+
+        if (
+          !isChatId(getChatId(data), chatId) ||
+          savedMessage?.role !== "user" ||
+          savedMessage.content !== message.content ||
+          !editMessageId
+        ) {
+          setError("This prompt could not be matched to its saved message.");
+          return;
+        }
+
+        setCurrentChat((prev) => {
+          if (!isChatId(getChatId(prev), chatId) || !prev.messages) return prev;
+          const messages = [...prev.messages];
+          messages[messageIndex] = {
+            ...messages[messageIndex],
+            id: editMessageId,
+            _id: editMessageId,
+            chat_id: chatId,
+          };
+          return { ...prev, messages };
+        });
+      } catch (err) {
+        console.error("Failed to load the saved prompt before editing:", err);
+        setError("Failed to load the saved prompt for editing.");
+        return;
+      }
     }
 
     handleRegenerateMessage(messageIndex + 1, {
