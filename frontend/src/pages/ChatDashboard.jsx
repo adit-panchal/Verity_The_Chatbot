@@ -225,28 +225,36 @@ const ChatDashboard = () => {
     const requestId = ++chatFetchRequestRef.current;
     try {
       setLoading(true);
+      setError("");
       const { data } = await chatService.getChatById(id);
       if (requestId !== chatFetchRequestRef.current) return;
+      if (!data || !isChatId(getChatId(data), id)) {
+        throw new Error("The server returned a different chat.");
+      }
+      if (!Array.isArray(data.messages)) {
+        throw new Error("The server returned an invalid chat history.");
+      }
 
       // Process attachments to include full URL
-      if (data && data.messages) {
-        data.messages.forEach((msg) => {
-          if (msg.attachments) {
-            msg.attachments.forEach((att) => {
-              if (att.filename && !att.url) {
-                // Ensure we don't overwrite if already present
-                att.url = `${UPLOADS_BASE_PATH}/${att.filename}`;
-              }
-            });
-          }
-        });
-      }
+      data.messages.forEach((msg) => {
+        if (Array.isArray(msg.attachments)) {
+          msg.attachments.forEach((att) => {
+            if (att?.filename && !att.url) {
+              att.url = `${UPLOADS_BASE_PATH}/${att.filename}`;
+            }
+          });
+        }
+      });
 
       setCurrentChat(data);
     } catch (err) {
-      console.error(err);
+      console.error(`[ChatDashboard] Failed to load chat ${id}:`, err);
       if (requestId === chatFetchRequestRef.current) {
-        setError("Failed to load chat details");
+        const responseMessage = err.response?.data?.message;
+        const statusCode = err.response?.status;
+        const errorMessage =
+          responseMessage || err.message || "Failed to load chat details";
+        setError(statusCode ? `${errorMessage} (HTTP ${statusCode})` : errorMessage);
       }
     } finally {
       if (requestId === chatFetchRequestRef.current) {
@@ -265,7 +273,12 @@ const ChatDashboard = () => {
   };
 
   const handleSelectChat = (chatId) => {
-    if (isChatId(chatId, currentChatId)) return;
+    if (isChatId(chatId, currentChatId)) {
+      if (!currentChat && !loading && !isStreaming) {
+        fetchChatById(chatId);
+      }
+      return;
+    }
     chatSelectionVersionRef.current += 1;
     chatFetchRequestRef.current += 1;
     skipFetchForChatIdRef.current = null;
