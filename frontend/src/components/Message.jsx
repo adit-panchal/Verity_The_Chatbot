@@ -16,6 +16,7 @@ import {
   MoreVertical,
   FileText,
   FileCode,
+  X,
 } from "lucide-react";
 import { useState, useCallback } from "react";
 import { useLanguage } from "../context/LanguageContext";
@@ -177,9 +178,23 @@ const Message = ({
 
   const handleSaveEdit = () => {
     if (editedContent.trim()) {
-      onEdit?.(messageIndex, editedContent);
+      if (editedContent !== displayContent) {
+        onEdit?.(messageIndex, editedContent);
+      }
       setIsEditing(false);
       setEditedContent("");
+    }
+  };
+
+  const handleEditKeyDown = (event) => {
+    if (event.key === "Escape") {
+      handleCancelEdit();
+    } else if (
+      event.key === "Enter" &&
+      (event.ctrlKey || event.metaKey)
+    ) {
+      event.preventDefault();
+      handleSaveEdit();
     }
   };
 
@@ -210,21 +225,38 @@ const Message = ({
         <div className="message-content-wrapper">
           {isEditing && !isAssistant ? (
             <div className="edit-mode">
+              <div className="edit-mode-header">
+                <div className="edit-mode-title">
+                  <Edit2 size={15} aria-hidden="true" />
+                  <span>{t("edit")}</span>
+                </div>
+              </div>
               <textarea
                 className="edit-textarea"
                 value={editedContent}
                 onChange={(e) => setEditedContent(e.target.value)}
+                onKeyDown={handleEditKeyDown}
+                aria-label={t("edit")}
                 autoFocus
               />
               <div className="edit-actions">
                 <button
                   className="edit-save-btn"
                   onClick={handleSaveEdit}
-                  disabled={!editedContent.trim()}
+                  disabled={
+                    !editedContent.trim() || editedContent === displayContent
+                  }
+                  aria-label={t("saveChange")}
                 >
+                  <Check size={15} aria-hidden="true" />
                   {t("saveChange")}
                 </button>
-                <button className="edit-cancel-btn" onClick={handleCancelEdit}>
+                <button
+                  className="edit-cancel-btn"
+                  onClick={handleCancelEdit}
+                  aria-label={t("cancelChange")}
+                >
+                  <X size={15} aria-hidden="true" />
                   {t("cancelChange")}
                 </button>
               </div>

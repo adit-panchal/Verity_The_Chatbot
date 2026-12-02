@@ -243,8 +243,9 @@ const prepareMessagesForAPI = (
     CODE DEBUGGER FEATURE: Whenever the user attaches files containing source code (e.g., .js, .py, .java, .jsx, .cpp, .html, etc.) or explicitly shares a block of code in their message, you MUST act as an "Expert Code Debugger". Analyze the code deeply for bugs, syntax errors, logic flaws, memory leaks, and performance issues. Your response should explicitly identify the issues, explain why they occur, and provide the fully corrected, optimized code with helpful comments. Maintain a highly technical but easily understandable tone.
     
     IMAGE GENERATOR FEATURE: If the user explicitly asks you to generate, create, or draw an image, picture, or photo, you MUST respond by returning the following Markdown exactly as shown:
-    ![Generated Image](https://image.pollinations.ai/prompt/YOUR_PROMPT?width=1024&height=1024&nologo=true)
+    ![Generated Image](https://image.pollinations.ai/prompt/YOUR_PROMPT?width=1024&height=1024&model=flux&nologo=true)
     Replace YOUR_PROMPT with a highly detailed, URL-encoded prompt describing the image. Describe the image briefly below the Markdown. Do not ask for confirmation, just generate it.
+    Prefer detailed lighting and composition. Avoid unintended text, logos, signatures, or watermarks; include text only when explicitly requested.
 
     CRITICAL GRAMMAR RULE: At the time of generating ANY answers, especially for PDF and Doc files, you MUST ensure that your generated answer is strictly checked for proper grammar, utilizing correct sentence structures and professional vocabulary. Your output must have flawless grammar.`,
   });

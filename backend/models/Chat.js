@@ -105,7 +105,8 @@ const Chat = {
         .from("messages")
         .select(columns)
         .eq("chat_id", chatId)
-        .order("created_at", { ascending: true });
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true });
 
       if (error) throw error;
       return (data || []).map((msg) =>
@@ -172,6 +173,80 @@ const Chat = {
       return formatMessage(result, { includeExtractedText: true });
     } catch (error) {
       console.error("[Chat Model] Error in addMessage:", error);
+      throw error;
+    }
+  },
+
+  updateMessageAndDeleteFollowing: async (
+    chatId,
+    messageId,
+    content,
+    followingMessageIds,
+  ) => {
+    try {
+      const { data: existingMessage, error: fetchError } = await supabase
+        .from("messages")
+        .select(
+          "id, chat_id, role, content, search_results, used_search, attachments, extracted_text, created_at, updated_at",
+        )
+        .eq("chat_id", chatId)
+        .eq("id", messageId)
+        .eq("role", "user")
+        .maybeSingle();
+
+      if (fetchError) throw fetchError;
+      if (!existingMessage) return null;
+
+      const updatedAt = new Date().toISOString();
+      const { data: updatedMessage, error: updateError } = await supabase
+        .from("messages")
+        .update({ content, updated_at: updatedAt })
+        .eq("chat_id", chatId)
+        .eq("id", messageId)
+        .eq("role", "user")
+        .select(
+          "id, chat_id, role, content, search_results, used_search, attachments, extracted_text, created_at, updated_at",
+        )
+        .single();
+
+      if (updateError) throw updateError;
+
+      const idsToDelete = [...new Set(followingMessageIds)].filter(
+        (id) => id && id !== messageId,
+      );
+      if (idsToDelete.length > 0) {
+        const { error: deleteError } = await supabase
+          .from("messages")
+          .delete()
+          .eq("chat_id", chatId)
+          .in("id", idsToDelete);
+
+        if (deleteError) {
+          const { error: rollbackError } = await supabase
+            .from("messages")
+            .update({
+              content: existingMessage.content,
+              updated_at: existingMessage.updated_at,
+            })
+            .eq("chat_id", chatId)
+            .eq("id", messageId);
+
+          if (rollbackError) {
+            console.error(
+              "[Chat Model] Failed to roll back prompt after truncation error:",
+              rollbackError,
+            );
+          }
+          throw deleteError;
+        }
+      }
+
+      return formatMessage(updatedMessage, { includeExtractedText: true });
+    } catch (error) {
+      console.error(
+        "[Chat Model] Error in updateMessageAndDeleteFollowing:",
+        error,
+      );
       throw error;
     }
   },

@@ -82,6 +82,13 @@ const PLAN_LIMITS = {
   enterprise: { maxMessages: Infinity, allowUploads: true, allowGpt4: true },
 };
 
+const getChatId = (chat) => chat?._id || chat?.id || null;
+
+const isChatId = (chatId, expectedId) =>
+  chatId != null &&
+  expectedId != null &&
+  String(chatId) === String(expectedId);
+
 const ChatDashboard = () => {
   const [chats, setChats] = useState([]);
   const [currentChatId, setCurrentChatId] = useState(null);
@@ -90,7 +97,9 @@ const ChatDashboard = () => {
   const [error, setError] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [abortController, setAbortController] = useState(null);
-  const skipNextFetchRef = useRef(false);
+  const skipFetchForChatIdRef = useRef(null);
+  const chatFetchRequestRef = useRef(0);
+  const chatSelectionVersionRef = useRef(0);
   const { user, activePlan, loading: authLoading } = useAuth();
 
   const [availableModels, setAvailableModels] = useState(DEFAULT_MODELS);
@@ -187,15 +196,18 @@ const ChatDashboard = () => {
   useEffect(() => {
     if (isStreaming) return;
     if (currentChatId) {
-      if (skipNextFetchRef.current) {
-        skipNextFetchRef.current = false;
+      if (isChatId(skipFetchForChatIdRef.current, currentChatId)) {
+        skipFetchForChatIdRef.current = null;
         if (isMobile) setSidebarOpen(false);
         return;
       }
+      skipFetchForChatIdRef.current = null;
       fetchChatById(currentChatId);
       if (isMobile) setSidebarOpen(false);
     } else {
+      chatFetchRequestRef.current += 1;
       setCurrentChat(null);
+      if (!isStreaming) setLoading(false);
     }
   }, [currentChatId, isStreaming, isMobile]);
 
@@ -210,38 +222,68 @@ const ChatDashboard = () => {
   };
 
   const fetchChatById = async (id) => {
+    const requestId = ++chatFetchRequestRef.current;
     try {
       setLoading(true);
+      setError("");
       const { data } = await chatService.getChatById(id);
+      if (requestId !== chatFetchRequestRef.current) return;
+      if (!data || !isChatId(getChatId(data), id)) {
+        throw new Error("The server returned a different chat.");
+      }
+      if (!Array.isArray(data.messages)) {
+        throw new Error("The server returned an invalid chat history.");
+      }
 
       // Process attachments to include full URL
-      if (data && data.messages) {
-        data.messages.forEach((msg) => {
-          if (msg.attachments) {
-            msg.attachments.forEach((att) => {
-              if (att.filename && !att.url) {
-                // Ensure we don't overwrite if already present
-                att.url = `${UPLOADS_BASE_PATH}/${att.filename}`;
-              }
-            });
-          }
-        });
-      }
+      data.messages.forEach((msg) => {
+        if (Array.isArray(msg.attachments)) {
+          msg.attachments.forEach((att) => {
+            if (att?.filename && !att.url) {
+              att.url = `${UPLOADS_BASE_PATH}/${att.filename}`;
+            }
+          });
+        }
+      });
 
       setCurrentChat(data);
     } catch (err) {
-      console.error(err);
-      setError("Failed to load chat details");
+      console.error(`[ChatDashboard] Failed to load chat ${id}:`, err);
+      if (requestId === chatFetchRequestRef.current) {
+        const responseMessage = err.response?.data?.message;
+        const statusCode = err.response?.status;
+        const errorMessage =
+          responseMessage || err.message || "Failed to load chat details";
+        setError(statusCode ? `${errorMessage} (HTTP ${statusCode})` : errorMessage);
+      }
     } finally {
-      setLoading(false);
+      if (requestId === chatFetchRequestRef.current) {
+        setLoading(false);
+      }
     }
   };
 
   const handleNewChat = () => {
-    skipNextFetchRef.current = false;
+    chatSelectionVersionRef.current += 1;
+    chatFetchRequestRef.current += 1;
+    skipFetchForChatIdRef.current = null;
     setCurrentChatId(null);
     setCurrentChat(null);
     if (isMobile) setSidebarOpen(false);
+  };
+
+  const handleSelectChat = (chatId) => {
+    if (isChatId(chatId, currentChatId)) {
+      if (!currentChat && !loading && !isStreaming) {
+        fetchChatById(chatId);
+      }
+      return;
+    }
+    chatSelectionVersionRef.current += 1;
+    chatFetchRequestRef.current += 1;
+    skipFetchForChatIdRef.current = null;
+    setCurrentChatId(chatId);
+    setCurrentChat(null);
   };
 
   const handleStopGeneration = () => {
@@ -269,6 +311,10 @@ const ChatDashboard = () => {
       setError("RATE_LIMIT: Daily message limit reached.");
       return;
     }
+
+    const requestedChatId = currentChatId;
+    const selectionVersion = chatSelectionVersionRef.current;
+    let responseChatId = requestedChatId;
 
     try {
       setLoading(true);
@@ -387,17 +433,45 @@ const ChatDashboard = () => {
               const data = JSON.parse(dataStr);
 
               if (data.type === "start") {
-                if (!currentChatId) {
-                  skipNextFetchRef.current = true;
-                  setCurrentChatId(data.chatId);
-                  setCurrentChat((prev) =>
-                    prev ? { ...prev, _id: data.chatId, id: data.chatId } : prev,
-                  );
+                responseChatId = data.chatId;
+                if (!requestedChatId) {
+                  if (selectionVersion === chatSelectionVersionRef.current) {
+                    skipFetchForChatIdRef.current = data.chatId;
+                    setCurrentChatId(data.chatId);
+                    setCurrentChat((prev) =>
+                      prev && !getChatId(prev)
+                        ? { ...prev, _id: data.chatId, id: data.chatId }
+                        : prev,
+                    );
+                  }
                   fetchChats();
                 }
+              } else if (data.type === "user_message") {
+                setCurrentChat((prev) => {
+                  if (!prev || !Array.isArray(prev.messages)) return prev;
+                  if (!isChatId(getChatId(prev), responseChatId)) return prev;
+
+                  const newMessages = [...prev.messages];
+                  const userMessageIndex = newMessages.length - 2;
+                  if (
+                    newMessages[newMessages.length - 1]?.role !== "assistant" ||
+                    newMessages[userMessageIndex]?.role !== "user"
+                  ) {
+                    return prev;
+                  }
+
+                  newMessages[userMessageIndex] = {
+                    ...newMessages[userMessageIndex],
+                    id: data.messageId,
+                    _id: data.messageId,
+                    chat_id: data.chatId,
+                  };
+                  return { ...prev, messages: newMessages };
+                });
               } else if (data.type === "search_start") {
                 setCurrentChat((prev) => {
                   if (!prev || !Array.isArray(prev.messages)) return prev;
+                  if (!isChatId(getChatId(prev), responseChatId)) return prev;
                   const newMessages = [...prev.messages];
                   const lastIdx = newMessages.length - 1;
                   newMessages[lastIdx] = {
@@ -409,6 +483,7 @@ const ChatDashboard = () => {
               } else if (data.type === "search_complete") {
                 setCurrentChat((prev) => {
                   if (!prev || !Array.isArray(prev.messages)) return prev;
+                  if (!isChatId(getChatId(prev), responseChatId)) return prev;
                   const newMessages = [...prev.messages];
                   const lastIdx = newMessages.length - 1;
                   newMessages[lastIdx] = {
@@ -427,6 +502,7 @@ const ChatDashboard = () => {
                   lastUpdateTime = now;
                   setCurrentChat((prev) => {
                     if (!prev || !Array.isArray(prev.messages)) return prev;
+                    if (!isChatId(getChatId(prev), responseChatId)) return prev;
                     const newMessages = [...prev.messages];
                     if (newMessages.length > 0) {
                       const lastIdx = newMessages.length - 1;
@@ -443,6 +519,7 @@ const ChatDashboard = () => {
               } else if (data.type === "done") {
                 setCurrentChat((prev) => {
                   if (!prev || !Array.isArray(prev.messages)) return prev;
+                  if (!isChatId(getChatId(prev), responseChatId)) return prev;
                   const newMessages = [...prev.messages];
                   if (newMessages.length > 0) {
                     const lastIdx = newMessages.length - 1;
@@ -469,6 +546,13 @@ const ChatDashboard = () => {
     } catch (err) {
       setCurrentChat((prev) => {
         if (!prev || !Array.isArray(prev.messages)) return prev;
+        if (
+          responseChatId
+            ? !isChatId(getChatId(prev), responseChatId)
+            : getChatId(prev) != null
+        ) {
+          return prev;
+        }
         const last = prev.messages[prev.messages.length - 1];
         if (last?.role === "assistant" && !last.content) {
           return { ...prev, messages: prev.messages.slice(0, -1) };
@@ -488,6 +572,13 @@ const ChatDashboard = () => {
     } finally {
       setCurrentChat((prev) => {
         if (!prev || !Array.isArray(prev.messages)) return prev;
+        if (
+          responseChatId
+            ? !isChatId(getChatId(prev), responseChatId)
+            : getChatId(prev) != null
+        ) {
+          return prev;
+        }
         const last = prev.messages[prev.messages.length - 1];
         if (last?.role === "assistant" && (last.streaming || last.status)) {
           const updated = [...prev.messages];
@@ -524,7 +615,7 @@ const ChatDashboard = () => {
     setChatToDelete(null);
     setChats((prev) => prev.filter((c) => (c._id || c.id) !== targetId));
     if (currentChatId === targetId) {
-      skipNextFetchRef.current = false;
+      skipFetchForChatIdRef.current = null;
       setCurrentChatId(null);
       setCurrentChat(null);
     }
@@ -587,27 +678,83 @@ const ChatDashboard = () => {
     }
   };
 
-  const handleEditMessage = (messageIndex, newContent) => {
-    setCurrentChat((prev) => {
-      if (!prev || !Array.isArray(prev.messages)) return prev;
-      const newMessages = [...prev.messages];
-      newMessages[messageIndex] = {
-        ...newMessages[messageIndex],
-        content: newContent,
-      };
-      return { ...prev, messages: newMessages };
+  const handleEditMessage = async (messageIndex, newContent) => {
+    const message = currentChat?.messages?.[messageIndex];
+    let editMessageId = message?.id || message?._id;
+    const chatId = message?.chat_id || getChatId(currentChat);
+
+    if (message?.role !== "user" || !chatId) {
+      setError("This prompt cannot be edited until its chat is saved.");
+      return;
+    }
+
+    if (!editMessageId) {
+      try {
+        const { data } = await chatService.getChatById(chatId);
+        const savedMessage = data?.messages?.[messageIndex];
+        editMessageId = savedMessage?.id || savedMessage?._id;
+
+        if (
+          !isChatId(getChatId(data), chatId) ||
+          savedMessage?.role !== "user" ||
+          savedMessage.content !== message.content ||
+          !editMessageId
+        ) {
+          setError("This prompt could not be matched to its saved message.");
+          return;
+        }
+
+        setCurrentChat((prev) => {
+          if (!isChatId(getChatId(prev), chatId) || !prev.messages) return prev;
+          const messages = [...prev.messages];
+          messages[messageIndex] = {
+            ...messages[messageIndex],
+            id: editMessageId,
+            _id: editMessageId,
+            chat_id: chatId,
+          };
+          return { ...prev, messages };
+        });
+      } catch (err) {
+        console.error("Failed to load the saved prompt before editing:", err);
+        setError("Failed to load the saved prompt for editing.");
+        return;
+      }
+    }
+
+    handleRegenerateMessage(messageIndex + 1, {
+      editedContent: newContent,
+      editMessageId,
+      chatId,
     });
   };
 
-  const handleRegenerateMessage = async (messageIndex) => {
+  const handleRegenerateMessage = async (messageIndex, editOptions = {}) => {
+    const { editedContent, editMessageId } = editOptions;
+    const isEditedPrompt = Boolean(editMessageId);
+    let targetChatId = null;
+
     try {
       // Get the user message before the assistant message
       if (messageIndex === 0) return;
 
       const userMessageIndex = messageIndex - 1;
-      if (currentChat.messages[userMessageIndex].role !== "user") return;
+      const currentUserMessage = currentChat?.messages?.[userMessageIndex];
+      if (currentUserMessage?.role !== "user") return;
+      targetChatId =
+        editOptions.chatId ||
+        currentUserMessage.chat_id ||
+        getChatId(currentChat);
+      if (!targetChatId || !isChatId(getChatId(currentChat), targetChatId)) {
+        return;
+      }
 
-      const userMessage = currentChat.messages[userMessageIndex].content;
+      const userMessage = isEditedPrompt
+        ? editedContent
+        : currentUserMessage.content;
+      if (isEditedPrompt && !userMessage?.trim()) return;
+
+      const originalMessages = currentChat.messages;
 
       setLoading(true);
       setError("");
@@ -620,7 +767,17 @@ const ChatDashboard = () => {
       // Remove the old assistant message and add a new placeholder
       setCurrentChat((prev) => {
         if (!prev || !Array.isArray(prev.messages)) return prev;
-        const newMessages = prev.messages.slice(0, messageIndex);
+        if (!isChatId(getChatId(prev), targetChatId)) return prev;
+        const newMessages = prev.messages.slice(
+          0,
+          isEditedPrompt ? userMessageIndex + 1 : messageIndex,
+        );
+        if (isEditedPrompt) {
+          newMessages[userMessageIndex] = {
+            ...newMessages[userMessageIndex],
+            content: userMessage,
+          };
+        }
         newMessages.push({
           role: "assistant",
           content: "",
@@ -631,6 +788,15 @@ const ChatDashboard = () => {
       });
 
       const token = user?.token || "";
+      const requestBody = {
+        message: userMessage,
+        chatId: targetChatId,
+        language: currentLanguage,
+        model: selectedModel,
+      };
+      if (isEditedPrompt) {
+        requestBody.editMessageId = editMessageId;
+      }
 
       const response = await fetch(`${API_BASE_PATH}/chats`, {
         method: "POST",
@@ -638,18 +804,20 @@ const ChatDashboard = () => {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({
-          message: userMessage,
-          chatId: currentChatId,
-          language: currentLanguage,
-          model: selectedModel,
-        }),
+        body: JSON.stringify(requestBody),
         signal: controller.signal,
       });
 
       // 👉 Updated to intercept Rate Limit specifically
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
+        if (isEditedPrompt) {
+          setCurrentChat((prev) =>
+            isChatId(getChatId(prev), targetChatId)
+              ? { ...prev, messages: originalMessages }
+              : prev,
+          );
+        }
         if (response.status === 429) {
           throw new Error(
             `RATE_LIMIT:${errorData.error || "Hourly limit reached."}`,
@@ -683,6 +851,7 @@ const ChatDashboard = () => {
                 assistantText += data.chunk;
                 setCurrentChat((prev) => {
                   if (!prev || !Array.isArray(prev.messages)) return prev;
+                  if (!isChatId(getChatId(prev), targetChatId)) return prev;
                   const newMessages = [...prev.messages];
                   if (newMessages.length > 0) {
                     const lastIdx = newMessages.length - 1;
@@ -698,6 +867,7 @@ const ChatDashboard = () => {
               } else if (data.type === "done") {
                 setCurrentChat((prev) => {
                   if (!prev || !Array.isArray(prev.messages)) return prev;
+                  if (!isChatId(getChatId(prev), targetChatId)) return prev;
                   const newMessages = [...prev.messages];
                   if (newMessages.length > 0) {
                     const lastIdx = newMessages.length - 1;
@@ -728,7 +898,11 @@ const ChatDashboard = () => {
     } finally {
       setCurrentChat((prev) => {
         if (!prev || !Array.isArray(prev.messages)) return prev;
+        if (targetChatId && !isChatId(getChatId(prev), targetChatId)) return prev;
         const last = prev.messages[prev.messages.length - 1];
+        if (last?.role === "assistant" && !last.content) {
+          return { ...prev, messages: prev.messages.slice(0, -1) };
+        }
         if (last?.role === "assistant" && (last.streaming || last.status)) {
           const updated = [...prev.messages];
           updated[updated.length - 1] = {
@@ -783,7 +957,7 @@ const ChatDashboard = () => {
           <Sidebar
             chats={chats}
             currentChatId={currentChatId}
-            onSelectChat={setCurrentChatId}
+            onSelectChat={handleSelectChat}
             onNewChat={handleNewChat}
             onDeleteChat={handleDeleteChat}
             onRenameChat={handleRenameChat}
