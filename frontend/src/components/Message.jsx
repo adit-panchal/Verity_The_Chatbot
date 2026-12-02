@@ -201,7 +201,7 @@ const Message = ({
       <div className="message-wrapper">
         <div
           className={`avatar ${isAssistant ? "bot-avatar" : "user-avatar"} ${
-            isAssistant && (streaming || status) ? "thinking" : ""
+            isAssistant && streaming ? "thinking" : ""
           }`}
         >
           {isAssistant ? <Bot size={22} /> : <User size={22} />}
@@ -234,24 +234,12 @@ const Message = ({
               <div className="message-content">
                 {isAssistant ? (
                   <div className="markdown-content">
-                    {status && (
-                      <div className={`message-status-container ${status}`}>
-                        {status === "searching" ? (
-                          <div className="status-badge search-badge">
-                            <Search size={14} className="status-icon" />
-                            <span>Searching the web...</span>
-                          </div>
-                        ) : status === "thinking" ? (
-                          <div className="status-badge generate-badge">
-                            <Loader2 size={14} className="status-icon spin" />
-                            <span>Thinking...</span>
-                          </div>
-                        ) : (
-                          <div className="status-badge generate-badge">
-                            <Loader2 size={14} className="status-icon spin" />
-                            <span>Generating response...</span>
-                          </div>
-                        )}
+                    {status === "searching" && (
+                      <div className="message-status-container searching">
+                        <div className="status-badge search-badge">
+                          <Search size={14} className="status-icon" />
+                          <span>Searching the web...</span>
+                        </div>
                       </div>
                     )}
 
@@ -280,8 +268,11 @@ const Message = ({
                         {streaming && <span className="blinking-cursor"></span>}
                       </div>
                     ) : (
-                      (streaming || !status) && (
-                        <div className="typing-indicator-dots" aria-label="AI is thinking">
+                      streaming && (
+                        <div
+                          className="typing-indicator-dots"
+                          aria-label="Generating response"
+                        >
                           <span></span>
                           <span></span>
                           <span></span>

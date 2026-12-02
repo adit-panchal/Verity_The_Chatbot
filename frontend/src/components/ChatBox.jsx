@@ -48,37 +48,25 @@ const ChatBox = ({
   const textareaRef = useRef(null);
   const fileInputRef = useRef(null);
 
-  // Ultra-smooth bottom chase logic
+  const isNearBottomRef = useRef(true);
+
+  const lastMessageContent =
+    currentChat?.messages?.[currentChat.messages.length - 1]?.content;
+  const messageCount = currentChat?.messages?.length || 0;
+
+  // Keep view pinned to bottom only while user is near the bottom
   useEffect(() => {
-    let rafId;
     const container = containerRef.current;
-    if (!container || !isStreaming) return;
+    if (!container || messageCount === 0) return;
 
-    const chaseBottom = () => {
-      const { scrollTop, scrollHeight, clientHeight } = container;
-      const targetScroll = Math.max(0, scrollHeight - clientHeight);
-      const distance = targetScroll - scrollTop;
-
-      // BROADER THRESHOLD: Chases if within 600px of bottom, OR if we are at the very top (new chat).
-      // This ensures the scroller doesn't get "stuck" when a message is first generated.
-      const isNearBottom = distance < 600 || scrollTop === 0;
-
-      if (isNearBottom && distance > 0.5) {
-        // Smoothly interp towards target (Lerp: 20% of distance per frame + small step)
-        container.scrollTop = scrollTop + distance * 0.2 + 0.5;
-        rafId = requestAnimationFrame(chaseBottom);
-      } else if (isNearBottom && distance > 0) {
-        container.scrollTop = targetScroll;
-        rafId = requestAnimationFrame(chaseBottom);
-      } else if (isNearBottom) {
-        // Keep checking for content changes while streaming
-        rafId = requestAnimationFrame(chaseBottom);
+    if (isStreaming) {
+      if (isNearBottomRef.current) {
+        container.scrollTop = container.scrollHeight;
       }
-    };
-
-    rafId = requestAnimationFrame(chaseBottom);
-    return () => cancelAnimationFrame(rafId);
-  }, [isStreaming, currentChat?.messages]);
+    } else if (messagesEndRef.current) {
+      messagesEndRef.current.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [messageCount, lastMessageContent, isStreaming]);
 
   // Standard scroll for manual triggers (New chat, etc)
   const scrollToBottom = (behavior = "smooth") => {
@@ -86,15 +74,6 @@ const ChatBox = ({
       messagesEndRef.current.scrollIntoView({ behavior });
     }
   };
-
-  // Initial scroll for new messages (not streaming)
-
-  // Initial scroll for new messages (not streaming)
-  useEffect(() => {
-    if (!isStreaming && currentChat?.messages?.length > 0) {
-      scrollToBottom("smooth");
-    }
-  }, [currentChat?.messages?.length, isStreaming]);
 
   // Auto-resize textarea
   const autoResizeTextarea = () => {
@@ -111,9 +90,9 @@ const ChatBox = ({
 
   const handleScroll = (e) => {
     const { scrollTop, scrollHeight, clientHeight } = e.target;
-    // Show button if we are more than 300px away from bottom
-    const isAtBottom = scrollHeight - scrollTop - clientHeight < 300;
-    setShowScrollBtn(!isAtBottom);
+    const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
+    isNearBottomRef.current = distanceFromBottom < 300;
+    setShowScrollBtn(!isNearBottomRef.current);
   };
 
   const handleSubmit = (e) => {

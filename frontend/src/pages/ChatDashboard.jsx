@@ -282,7 +282,7 @@ const ChatDashboard = () => {
         role: "assistant",
         content: "",
         streaming: true,
-        status: "thinking",
+        status: null,
       };
 
       setCurrentChat((prev) => {
@@ -471,6 +471,20 @@ const ChatDashboard = () => {
         setError(err.message || "Failed to send message");
       }
     } finally {
+      setCurrentChat((prev) => {
+        if (!prev || !Array.isArray(prev.messages)) return prev;
+        const last = prev.messages[prev.messages.length - 1];
+        if (last?.role === "assistant" && (last.streaming || last.status)) {
+          const updated = [...prev.messages];
+          updated[updated.length - 1] = {
+            ...last,
+            streaming: false,
+            status: null,
+          };
+          return { ...prev, messages: updated };
+        }
+        return prev;
+      });
       setAbortController(null);
       setIsStreaming(false);
       setLoading(false);
@@ -583,7 +597,7 @@ const ChatDashboard = () => {
           role: "assistant",
           content: "",
           streaming: true,
-          status: "thinking",
+          status: null,
         });
         return { ...prev, messages: newMessages };
       });
@@ -684,6 +698,20 @@ const ChatDashboard = () => {
         setError(err.message || "Failed to regenerate message");
       }
     } finally {
+      setCurrentChat((prev) => {
+        if (!prev || !Array.isArray(prev.messages)) return prev;
+        const last = prev.messages[prev.messages.length - 1];
+        if (last?.role === "assistant" && (last.streaming || last.status)) {
+          const updated = [...prev.messages];
+          updated[updated.length - 1] = {
+            ...last,
+            streaming: false,
+            status: null,
+          };
+          return { ...prev, messages: updated };
+        }
+        return prev;
+      });
       setAbortController(null);
       setIsStreaming(false);
       setLoading(false);
