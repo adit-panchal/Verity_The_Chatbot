@@ -303,6 +303,7 @@ const Message = ({
                       streaming && (
                         <div
                           className="typing-indicator-dots"
+                          role="status"
                           aria-label="Generating response"
                         >
                           <span></span>
