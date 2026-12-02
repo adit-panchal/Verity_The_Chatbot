@@ -4,6 +4,25 @@ import react from "@vitejs/plugin-react";
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("/node_modules/katex/")) {
+            return "katex";
+          }
+
+          if (
+            /\/node_modules\/(react-markdown|remark-[^/]+|rehype-[^/]+|unified|micromark[^/]*|mdast-util-[^/]+|hast-util-[^/]+|unist-util-[^/]+|vfile|trough|bail|devlop|property-information|character-entities[^/]*|decode-named-character-reference|ccount|longest-streak|space-separated-tokens|comma-separated-tokens)\//.test(
+              id,
+            )
+          ) {
+            return "markdown";
+          }
+        },
+      },
+    },
+  },
   server: {
     port: 5175,
     strictPort: false,
