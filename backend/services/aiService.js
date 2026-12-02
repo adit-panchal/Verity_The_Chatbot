@@ -98,15 +98,18 @@ const getChatCompletionStream = async (
           "[AI-Service] High-intelligence model requested (Pro/Enterprise)",
         );
         models = [
-          "llama-3.3-70b-versatile", // Most powerful (GPT-4 equivalent level)
-          "llama-3.1-70b-versatile", // Backup high-end
-          "mixtral-8x7b-32768", // Alternative high-end
+          "qwen/qwen3.8-27b",
+          "openai/gpt-oss-120b",
+          "openai/gpt-oss-20b",
+          "llama-3.3-70b-versatile",
         ];
       } else {
         console.log("[AI-Service] Standard model requested (Free/Basic)");
         models = [
-          "llama-3.1-8b-instant", // Fast, efficient (GPT-3.5 equivalent)
-          "llama-3.3-70b-versatile", // Fallback to better model if fast one fails
+          "openai/gpt-oss-20b",
+          "qwen/qwen3.8-27b",
+          "llama-3.1-8b-instant",
+          "llama-3.3-70b-versatile",
         ];
       }
 
@@ -207,14 +210,22 @@ const getChatCompletionStream = async (
             continue;
           }
 
-          // If it's a rate limit or quota error, or model not found, try next model
+          // If model not found or blocked, immediately try next model
+          if (
+            e.message.includes("not found") ||
+            e.message.includes("model_not_found") ||
+            e.message.includes("model_permission_blocked")
+          ) {
+            console.log(`[AI-Retry] Model unavailable, trying next model...`);
+            continue;
+          }
+
+          // If it's a rate limit or quota error, wait briefly and try next model
           if (
             e.message.includes("rate_limit") ||
-            e.message.includes("quota") ||
-            e.message.includes("not found")
+            e.message.includes("quota")
           ) {
-            console.log(`[AI-Retry] Trying next model due to error...`);
-            // Add a small delay to let rate limits cool down
+            console.log(`[AI-Retry] Trying next model due to rate limit...`);
             await new Promise((resolve) => setTimeout(resolve, 2000));
             continue;
           }
@@ -286,27 +297,35 @@ const generateChatTitle = async (firstMessage) => {
   }
 
   try {
-    const response = await groq.chat.completions.create({
-      model: "llama-3.1-8b-instant", // Use a fast model
-      messages: [
-        {
-          role: "system",
-          content:
-            "You are an expert title generator. Analyze the user's message and generate a highly logical, concise, and professional title (2 to 6 words maximum). The title must capture the core topic, task, or intent of the prompt. Use Title Case. Output STRICTLY the title text only, with no quotes, no prefixes, no markdown, and no conversational filler.",
-        },
-        { role: "user", content: firstMessage },
-      ],
-      temperature: 0.3, // Lower temp for more deterministic generation
-      max_tokens: 20,
-    });
+    const titleModels = ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "llama-3.1-8b-instant"];
+    for (const titleModel of titleModels) {
+      try {
+        const response = await groq.chat.completions.create({
+          model: titleModel,
+          messages: [
+            {
+              role: "system",
+              content:
+                "You are an expert title generator. Analyze the user's message and generate a highly logical, concise, and professional title (2 to 6 words maximum). The title must capture the core topic, task, or intent of the prompt. Use Title Case. Output STRICTLY the title text only, with no quotes, no prefixes, no markdown, and no conversational filler.",
+            },
+            { role: "user", content: firstMessage },
+          ],
+          temperature: 0.3,
+          max_tokens: 100,
+        });
 
-    let generatedTitle = response.choices[0]?.message?.content?.trim() || "";
-    // Clean up any stray quotes, markdown bolding, or newlines
-    generatedTitle = generatedTitle.replace(/^["'*]+|["'*]+$/g, "").trim();
+        let generatedTitle = response.choices[0]?.message?.content?.trim() || "";
+        generatedTitle = generatedTitle.replace(/^["'*]+|["'*]+$/g, "").trim();
 
-    return generatedTitle.length > 0
-      ? generatedTitle
-      : firstMessage.substring(0, 40) + "...";
+        if (generatedTitle.length > 0) {
+          return generatedTitle;
+        }
+      } catch (modelErr) {
+        console.warn(`[AI-Service] Title model ${titleModel} failed:`, modelErr.message);
+      }
+    }
+
+    return firstMessage.substring(0, 40).trim() + "...";
   } catch (error) {
     console.error("[AI-Service] Title generation failed:", error);
     const fallbackTitle = firstMessage.substring(0, 40).trim();
