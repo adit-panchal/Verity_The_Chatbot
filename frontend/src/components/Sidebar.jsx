@@ -47,7 +47,7 @@ const Sidebar = ({
   const { user, logout, activePlan } = useAuth();
   const { t } = useLanguage();
   const navigate = useNavigate();
-  const [showChatsPanel, setShowChatsPanel] = useState(false);
+  const [showChatsPanel, setShowChatsPanel] = useState(true);
   const [showMenuDropdown, setShowMenuDropdown] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
@@ -75,8 +75,8 @@ const Sidebar = ({
 
   const handleStartRename = (e, chat) => {
     e.stopPropagation();
-    setEditingChatId(chat._id);
-    setEditTitle(chat.title);
+    setEditingChatId(chat._id || chat.id);
+    setEditTitle(chat.title || "");
   };
 
   const handleSaveRename = (e, chatId) => {
@@ -115,7 +115,10 @@ const Sidebar = ({
 
           <button
             className="icon-btn"
-            onClick={() => setShowChatsPanel(!showChatsPanel)}
+            onClick={() => {
+              setShowChatsPanel(true);
+              onToggleSidebar();
+            }}
             title={t("chats")}
           >
             <MessageSquare size={24} />
@@ -250,94 +253,115 @@ const Sidebar = ({
             </button>
           </nav>
 
-          {showChatsPanel && Array.isArray(chats) && chats.length > 0 && (
+          {showChatsPanel && Array.isArray(chats) && (
             <div className="sidebar-recents">
               <div className="recents-header">
                 <h3>{t("recents")}</h3>
-                <div className="search-container">
-                  <Search size={14} className="search-icon" />
-                  <input
-                    type="text"
-                    placeholder="Search..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="sidebar-search-input"
-                  />
-                </div>
+                {chats.length > 0 && (
+                  <div className="search-container">
+                    <Search size={14} className="search-icon" />
+                    <input
+                      type="text"
+                      placeholder="Search..."
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      className="sidebar-search-input"
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="chat-list">
-                {chats
-                  .filter((chat) =>
-                    chat.title.toLowerCase().includes(searchTerm.toLowerCase()),
-                  )
-                  .slice(0, 30)
-                  .map((chat, index) => (
-                    <div
-                      key={chat._id}
-                      className={`chat-item ${currentChatId === chat._id ? "active" : ""} ${editingChatId === chat._id ? "editing" : ""}`}
-                      style={{ animationDelay: `${index * 0.05}s` }}
-                      onClick={() => onSelectChat(chat._id)}
-                    >
-                      {editingChatId === chat._id ? (
+                {chats.length === 0 ? (
+                  <div
+                    style={{
+                      padding: "0.75rem 0.5rem",
+                      color: "var(--text-muted)",
+                      fontSize: "0.85rem",
+                    }}
+                  >
+                    No chats yet
+                  </div>
+                ) : (
+                  chats
+                    .filter((chat) =>
+                      (chat.title || "Untitled Chat")
+                        .toLowerCase()
+                        .includes(searchTerm.toLowerCase()),
+                    )
+                    .slice(0, 30)
+                    .map((chat, index) => {
+                      const chatId = chat._id || chat.id;
+                      return (
                         <div
-                          className="chat-edit-container"
-                          onClick={(e) => e.stopPropagation()}
+                          key={chatId}
+                          className={`chat-item ${currentChatId === chatId ? "active" : ""} ${editingChatId === chatId ? "editing" : ""}`}
+                          style={{ animationDelay: `${index * 0.05}s` }}
+                          onClick={() => onSelectChat(chatId)}
                         >
-                          <input
-                            type="text"
-                            value={editTitle}
-                            onChange={(e) => setEditTitle(e.target.value)}
-                            className="chat-rename-input"
-                            autoFocus
-                            onClick={(e) => e.stopPropagation()}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter")
-                                handleSaveRename(e, chat._id);
-                              if (e.key === "Escape") handleCancelRename(e);
-                            }}
-                          />
-                          <button
-                            className="chat-rename-btn chat-save-btn"
-                            onClick={(e) => handleSaveRename(e, chat._id)}
-                            title="Save"
-                          >
-                            <Check size={14} />
-                          </button>
-                          <button
-                            className="chat-rename-btn chat-cancel-btn"
-                            onClick={handleCancelRename}
-                            title="Cancel"
-                          >
-                            <X size={14} />
-                          </button>
+                          {editingChatId === chatId ? (
+                            <div
+                              className="chat-edit-container"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <input
+                                type="text"
+                                value={editTitle}
+                                onChange={(e) => setEditTitle(e.target.value)}
+                                className="chat-rename-input"
+                                autoFocus
+                                onClick={(e) => e.stopPropagation()}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter")
+                                    handleSaveRename(e, chatId);
+                                  if (e.key === "Escape") handleCancelRename(e);
+                                }}
+                              />
+                              <button
+                                className="chat-rename-btn chat-save-btn"
+                                onClick={(e) => handleSaveRename(e, chatId)}
+                                title="Save"
+                              >
+                                <Check size={14} />
+                              </button>
+                              <button
+                                className="chat-rename-btn chat-cancel-btn"
+                                onClick={handleCancelRename}
+                                title="Cancel"
+                              >
+                                <X size={14} />
+                              </button>
+                            </div>
+                          ) : (
+                            <>
+                              <span className="chat-title">
+                                {chat.title || "Untitled Chat"}
+                              </span>
+                              <div className="chat-actions">
+                                <button
+                                  className="chat-rename-btn"
+                                  onClick={(e) => handleStartRename(e, chat)}
+                                  title="Rename chat"
+                                >
+                                  <Edit2 size={16} />
+                                </button>
+                                <button
+                                  className="chat-delete-btn"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onDeleteChat(chatId);
+                                  }}
+                                  title="Delete chat"
+                                >
+                                  <Trash2 size={16} />
+                                </button>
+                              </div>
+                            </>
+                          )}
                         </div>
-                      ) : (
-                        <>
-                          <span className="chat-title">{chat.title}</span>
-                          <div className="chat-actions">
-                            <button
-                              className="chat-rename-btn"
-                              onClick={(e) => handleStartRename(e, chat)}
-                              title="Rename chat"
-                            >
-                              <Edit2 size={16} />
-                            </button>
-                            <button
-                              className="chat-delete-btn"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onDeleteChat(chat._id);
-                              }}
-                              title="Delete chat"
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  ))}
+                      );
+                    })
+                )}
               </div>
             </div>
           )}

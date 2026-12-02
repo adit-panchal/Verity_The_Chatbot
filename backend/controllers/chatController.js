@@ -73,20 +73,21 @@ const sendMessage = async (req, res) => {
         return res.status(404).json({ message: "Chat not found" });
       }
 
-      if (
-        chat.user &&
-        (!userId || chat.user.toString() !== userId.toString())
-      ) {
+      const ownerId = chat.user_id || chat.user;
+      if (ownerId && (!userId || ownerId.toString() !== userId.toString())) {
         return res
           .status(403)
           .json({ message: "Not authorized to access this chat" });
       }
+
+      chat.messages = await Chat.getMessages(chat.id, {
+        includeExtractedText: true,
+      });
     } else {
       // Generate a professional title for new chats
       const aiTitle = await generateChatTitle(message || "New Inquiry");
-      chat = new Chat({
-        user: userId, // Can be null for guests
-        messages: [],
+      chat = await Chat.create({
+        user_id: userId, // Can be null for guests
         title: aiTitle,
         settings: {
           model: "llama-3.3-70b-versatile",
@@ -242,9 +243,9 @@ const sendMessage = async (req, res) => {
     res.setHeader("Connection", "keep-alive");
     res.flushHeaders(); // Force headers to be sent
 
-    // Send Initial Metadata (Chat ID) - chat._id is available even before .save()
+    // Send Initial Metadata (Chat ID)
     res.write(
-      `data: ${JSON.stringify({ chatId: chat._id, type: "start" })}\n\n`,
+      `data: ${JSON.stringify({ chatId: chat._id || chat.id, type: "start" })}\n\n`,
     );
 
     // Prepare message content
@@ -253,15 +254,15 @@ const sendMessage = async (req, res) => {
     const finalAiMessage =
       aiContextMessage.trim() || "[Files attached without message]";
 
-    // Save user message with attachments (BUT NOT the file content text)
+    // Save user message with attachments
     // Running this after headers are sent so the connection is already "live" for the user
-    chat.messages.push({
+    const savedUserMsg = await Chat.addMessage(chat.id, {
       role: "user",
       content: displayMessage, // Save clean message to DB
       attachments: attachments,
       extractedText: fileContext || null,
     });
-    await chat.save();
+    chat.messages.push(savedUserMsg);
 
     // 🎨 NEW: Check if this is a direct image generation command
     const trimmedVal = message ? message.trim() : "";
@@ -277,11 +278,11 @@ const sendMessage = async (req, res) => {
         );
       }
 
-      chat.messages.push({
+      const savedAssistantMsg = await Chat.addMessage(chat.id, {
         role: "assistant",
         content: aiResponse,
       });
-      await chat.save();
+      chat.messages.push(savedAssistantMsg);
 
       if (res.writable) {
         res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
@@ -396,13 +397,13 @@ const sendMessage = async (req, res) => {
         if (isAborted) return;
         try {
           // Save AI response to DB with search metadata
-          chat.messages.push({
+          const savedAiMsg = await Chat.addMessage(chat.id, {
             role: "assistant",
             content: fullText,
             searchResults: searchResults,
             usedSearch: !!useSearch,
           });
-          await chat.save();
+          chat.messages.push(savedAiMsg);
           if (res.writable) {
             res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
             res.end();
@@ -440,10 +441,7 @@ const getChatById = async (req, res) => {
     const userId = req.user ? req.user._id || req.user.id : null;
 
     // Optimize: Exclude heavy fields like extractedText which are internal context only
-    // This dramatically speeds up loading chats with large documents attached
-    const chat = await Chat.findById(req.params.id)
-      .select("-messages.extractedText")
-      .lean();
+    const chat = await Chat.findById(req.params.id);
 
     if (!chat) {
       return res.status(404).json({ message: "Chat not found" });
@@ -452,9 +450,14 @@ const getChatById = async (req, res) => {
     // Access control:
     // 1. If chat belongs to a user, strictly require that user
     // 2. If chat has no user (guest), allow access
-    if (chat.user && (!userId || chat.user.toString() !== userId.toString())) {
+    const ownerId = chat.user_id || chat.user;
+    if (ownerId && (!userId || ownerId.toString() !== userId.toString())) {
       return res.status(403).json({ message: "Not authorized" });
     }
+
+    chat.messages = await Chat.getMessages(chat.id, {
+      includeExtractedText: false,
+    });
 
     res.status(200).json(chat);
   } catch (err) {
@@ -472,13 +475,14 @@ const deleteChat = async (req, res) => {
       return res.status(404).json({ message: "Chat not found" });
     }
 
-    if (chat.user && (!userId || chat.user.toString() !== userId.toString())) {
+    const ownerId = chat.user_id || chat.user;
+    if (ownerId && (!userId || ownerId.toString() !== userId.toString())) {
       return res
         .status(403)
         .json({ message: "Not authorized to delete this chat" });
     }
 
-    await chat.deleteOne();
+    await Chat.deleteById(chat.id);
     res.status(200).json({ id: req.params.id });
   } catch (err) {
     console.error("[ChatController] Error deleting chat:", err);
@@ -500,15 +504,15 @@ const renameChat = async (req, res) => {
       return res.status(404).json({ message: "Chat not found" });
     }
 
-    if (chat.user && (!userId || chat.user.toString() !== userId.toString())) {
+    const ownerId = chat.user_id || chat.user;
+    if (ownerId && (!userId || ownerId.toString() !== userId.toString())) {
       return res
         .status(403)
         .json({ message: "Not authorized to rename this chat" });
     }
 
-    chat.title = title;
-    await chat.save();
-    res.status(200).json(chat);
+    const updatedChat = await Chat.updateById(chat.id, { title });
+    res.status(200).json(updatedChat);
   } catch (err) {
     console.error("[ChatController] Error renaming chat:", err);
     res.status(500).json({ message: "Error renaming chat" });
@@ -519,12 +523,10 @@ const clearChats = async (req, res) => {
   try {
     if (!req.user) {
       // Guests don't have a history to clear in DB (it's all client side)
-      // Or if we implemented guest sessions, we would clear them here.
-      // For now, just return success.
       return res.status(200).json({ message: "Guest history cleared" });
     }
     const userId = req.user._id || req.user.id;
-    await Chat.deleteMany({ user: userId });
+    await Chat.deleteMany({ user_id: userId });
     res.status(200).json({ message: "All chats cleared" });
   } catch (err) {
     console.error("[ChatController] Error clearing chats:", err);

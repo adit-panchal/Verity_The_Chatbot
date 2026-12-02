@@ -78,6 +78,8 @@ const ChatDashboard = () => {
     // Only fetch past chats if someone is actually logged in
     if (user) {
       fetchChats();
+    } else {
+      setChats([]);
     }
 
     const handleResize = () => {
@@ -376,18 +378,19 @@ const ChatDashboard = () => {
   };
 
   const handleDeleteChat = (id) => {
-    const chat = chats.find((c) => c._id === id);
+    const chat = chats.find((c) => (c._id || c.id) === id);
     setChatToDelete(chat);
     setShowDeleteModal(true);
   };
 
   const confirmDeleteChat = async () => {
     if (!chatToDelete) return;
+    const targetId = chatToDelete._id || chatToDelete.id;
 
     try {
-      await chatService.deleteChat(chatToDelete._id);
-      setChats(chats.filter((c) => c._id !== chatToDelete._id));
-      if (currentChatId === chatToDelete._id) setCurrentChatId(null);
+      await chatService.deleteChat(targetId);
+      setChats(chats.filter((c) => (c._id || c.id) !== targetId));
+      if (currentChatId === targetId) setCurrentChatId(null);
     } catch (err) {
       console.error(err);
       setError("Failed to delete chat");
@@ -590,9 +593,9 @@ const ChatDashboard = () => {
     try {
       await chatService.updateChat(id, newTitle);
       setChats(
-        chats.map((c) => (c._id === id ? { ...c, title: newTitle } : c)),
+        chats.map((c) => ((c._id || c.id) === id ? { ...c, title: newTitle } : c)),
       );
-      if (currentChat && currentChat._id === id) {
+      if (currentChat && (currentChat._id || currentChat.id) === id) {
         setCurrentChat({ ...currentChat, title: newTitle });
       }
     } catch (err) {
