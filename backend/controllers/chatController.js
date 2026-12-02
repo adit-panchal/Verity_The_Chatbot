@@ -466,7 +466,7 @@ const getChatById = async (req, res) => {
 const deleteChat = async (req, res) => {
   try {
     const userId = req.user ? req.user._id || req.user.id : null;
-    const chat = await Chat.findById(req.params.id);
+    const chat = await Chat.findOwnerById(req.params.id);
 
     if (!chat) {
       return res.status(404).json({ message: "Chat not found" });

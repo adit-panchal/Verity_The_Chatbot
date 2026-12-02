@@ -63,6 +63,22 @@ const Chat = {
     }
   },
 
+  findOwnerById: async (id) => {
+    try {
+      const { data, error } = await supabase
+        .from("chats")
+        .select("id, user_id")
+        .eq("id", id)
+        .single();
+
+      if (error && error.code !== "PGRST116") throw error;
+      return data || null;
+    } catch (error) {
+      console.error("[Chat Model] Error in findOwnerById:", error);
+      throw error;
+    }
+  },
+
   findById: async (id) => {
     try {
       const { data, error } = await supabase

@@ -500,17 +500,30 @@ const ChatDashboard = () => {
   const confirmDeleteChat = async () => {
     if (!chatToDelete) return;
     const targetId = chatToDelete._id || chatToDelete.id;
+    const prevChats = chats;
+    const prevChatId = currentChatId;
+    const prevCurrentChat = currentChat;
+
+    // Optimistically close modal and update UI immediately so it never feels frozen
+    setShowDeleteModal(false);
+    setChatToDelete(null);
+    setChats((prev) => prev.filter((c) => (c._id || c.id) !== targetId));
+    if (currentChatId === targetId) {
+      skipNextFetchRef.current = false;
+      setCurrentChatId(null);
+      setCurrentChat(null);
+    }
 
     try {
       await chatService.deleteChat(targetId);
-      setChats(chats.filter((c) => (c._id || c.id) !== targetId));
-      if (currentChatId === targetId) setCurrentChatId(null);
     } catch (err) {
       console.error(err);
+      setChats(prevChats);
+      if (prevChatId === targetId) {
+        setCurrentChatId(prevChatId);
+        setCurrentChat(prevCurrentChat);
+      }
       setError("Failed to delete chat");
-    } finally {
-      setShowDeleteModal(false);
-      setChatToDelete(null);
     }
   };
 
