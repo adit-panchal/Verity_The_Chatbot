@@ -2,15 +2,20 @@ import {
   PlusCircle,
   MessageSquare,
   Menu,
+  ChevronDown,
   Settings,
   Globe,
   Shield,
   Activity,
+  TrendingUp,
+  LogOut,
   LogIn,
   Search,
   Edit2,
+  Trash2,
   Check,
   X,
+  User,
 } from "lucide-react";
 
 import { useState, useRef, useEffect } from "react";
