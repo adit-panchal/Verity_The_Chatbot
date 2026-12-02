@@ -399,36 +399,28 @@ const CHAT_MODEL_CATALOG = {
 const NON_CHAT_MODEL_PATTERN = /whisper|orpheus|prompt-guard|safeguard|allam/i;
 
 const getAvailableModels = async () => {
-  const fallback = [
-    CHAT_MODEL_CATALOG["openai/gpt-oss-20b"],
-    CHAT_MODEL_CATALOG["qwen/qwen3.8-27b"],
-    CHAT_MODEL_CATALOG["openai/gpt-oss-120b"],
-  ];
+  const catalogList = Object.values(CHAT_MODEL_CATALOG);
 
-  if (!groq) return fallback;
+  if (!groq) return catalogList;
 
   try {
     const response = await groq.models.list();
-    const models = (response?.data || [])
+    const seen = new Set(catalogList.map((m) => m.id));
+    const extras = (response?.data || [])
       .map((m) => m.id)
-      .filter((id) => id && !NON_CHAT_MODEL_PATTERN.test(id))
-      .map(
-        (id) =>
-          CHAT_MODEL_CATALOG[id] || {
-            id,
-            name: id.split("/").pop(),
-            shortName: id.split("/").pop().slice(0, 12),
-            tag: "Pro",
-            tier: "pro",
-          },
-      );
+      .filter((id) => id && !NON_CHAT_MODEL_PATTERN.test(id) && !seen.has(id))
+      .map((id) => ({
+        id,
+        name: id.split("/").pop(),
+        shortName: id.split("/").pop().slice(0, 12),
+        tag: "Pro",
+        tier: "pro",
+      }));
 
-    // Ensure free/fast models appear before pro models
-    models.sort((a, b) => (a.tier === b.tier ? 0 : a.tier === "free" ? -1 : 1));
-    return models.length > 0 ? models : fallback;
+    return [...catalogList, ...extras];
   } catch (error) {
     console.warn("[AI-Service] Failed to list Groq models:", error.message);
-    return fallback;
+    return catalogList;
   }
 };
 

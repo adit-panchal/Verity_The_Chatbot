@@ -367,9 +367,6 @@ const ChatBox = ({
                 {showModelMenu && (
                   <div className="model-dropdown-menu">
                     {availableModels.map((modelItem) => {
-                      const isLocked =
-                        modelItem.tier === "pro" &&
-                        (!activePlan || activePlan.id === "free");
                       const isActive = selectedModel === modelItem.id;
 
                       return (
@@ -378,11 +375,7 @@ const ChatBox = ({
                           type="button"
                           className={`model-menu-item ${isActive ? "active" : ""}`}
                           onClick={() => {
-                            if (isLocked) {
-                              onOpenUpgrade && onOpenUpgrade();
-                            } else {
-                              onModelChange && onModelChange(modelItem.id);
-                            }
+                            onModelChange && onModelChange(modelItem.id);
                             setShowModelMenu(false);
                           }}
                         >
@@ -394,11 +387,7 @@ const ChatBox = ({
                             )}
                             {modelItem.name}
                           </div>
-                          {isLocked ? (
-                            <Lock size={12} className="lock-icon-menu" />
-                          ) : (
-                            <span className="model-tag">{modelItem.tag}</span>
-                          )}
+                          <span className="model-tag">{modelItem.tag}</span>
                         </button>
                       );
                     })}

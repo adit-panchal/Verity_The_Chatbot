@@ -45,6 +45,8 @@
   right: 0; /* Align to right since it's on the right side */
   min-width: 220px;
   width: max-content;
+  max-height: 280px;
+  overflow-y: auto;
   background: var(--bg-primary);
   border: 1px solid var(--border-light);
   border-radius: 12px;
