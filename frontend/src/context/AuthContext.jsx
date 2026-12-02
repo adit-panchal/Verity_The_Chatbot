@@ -209,14 +209,17 @@ export const AuthProvider = ({ children }) => {
     syncPlanFromUser(userData);
   };
 
-  const updateUser = (userData) => {
-    setUser((prev) => {
-      const updated = { ...prev, ...userData };
+  const updateUser = useCallback(
+    (userData) => {
+      const storedUser = sessionStorage.getItem("user");
+      const base = user || (storedUser ? JSON.parse(storedUser) : {});
+      const updated = { ...base, ...userData };
       sessionStorage.setItem("user", JSON.stringify(updated));
+      setUser(updated);
       syncPlanFromUser(updated);
-      return updated;
-    });
-  };
+    },
+    [user, syncPlanFromUser]
+  );
 
   const cancelPlan = useCallback(async () => {
     const storedUser = sessionStorage.getItem("user");

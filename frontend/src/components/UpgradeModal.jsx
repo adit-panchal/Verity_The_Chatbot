@@ -36,6 +36,16 @@ const UpgradeModal = ({ isOpen, onClose }) => {
   const [cancelError, setCancelError] = useState("");
   const [paymentError, setPaymentError] = useState("");
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const isBusyRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    isBusyRef.current = isProcessing || isCanceling;
+  }, [isProcessing, isCanceling]);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -46,15 +56,16 @@ const UpgradeModal = ({ isOpen, onClose }) => {
   });
   const [formErrors, setFormErrors] = useState({});
 
-  // Re-check plan status on mount and live-tick countdown while modal is open
+  // Re-check plan status and live-tick countdown while modal is open
   useEffect(() => {
+    if (!isOpen) return;
     checkPlanStatus();
     const interval = setInterval(() => {
       setNowMs(Date.now());
       checkPlanStatus();
     }, 1000);
     return () => clearInterval(interval);
-  }, [checkPlanStatus]);
+  }, [isOpen, checkPlanStatus]);
 
   const getPlanCountdown = (planObj) => {
     if (!planObj || !planObj.expiryDate) {
@@ -97,36 +108,41 @@ const UpgradeModal = ({ isOpen, onClose }) => {
     };
   };
 
+  // Reset modal step/forms ONLY when the modal opens, never while processing or canceling
   useEffect(() => {
-    const onOutsideClick = (event) => {
-      if (
-        modalRef.current &&
-        !modalRef.current.contains(event.target) &&
-        !isProcessing &&
-        !isCanceling
-      ) {
-        onClose();
-      }
-    };
+    if (!isOpen) {
+      document.body.style.overflow = "auto";
+      return;
+    }
 
-    if (isOpen) {
-      document.addEventListener("mousedown", onOutsideClick);
-      document.body.style.overflow = "hidden";
-      // Reset state when opening
+    document.body.style.overflow = "hidden";
+    const timer = setTimeout(() => {
       setStep("plans");
+      setSelectedPlan(null);
       setPaymentError("");
       setCancelError("");
       setConfirmCancel(false);
       setFormData({ cardHolder: "", cardNumber: "", expiry: "", cvv: "" });
       setFormErrors({});
       checkPlanStatus();
-    } else {
-      document.body.style.overflow = "auto";
-    }
+    }, 0);
+
+    const onOutsideClick = (event) => {
+      if (
+        modalRef.current &&
+        !modalRef.current.contains(event.target) &&
+        !isBusyRef.current
+      ) {
+        onCloseRef.current?.();
+      }
+    };
+
+    document.addEventListener("mousedown", onOutsideClick);
     return () => {
+      clearTimeout(timer);
       document.removeEventListener("mousedown", onOutsideClick);
     };
-  }, [isOpen, isProcessing, isCanceling, onClose, checkPlanStatus]);
+  }, [isOpen, checkPlanStatus]);
 
   if (!isOpen) return null;
 
@@ -192,9 +208,11 @@ const UpgradeModal = ({ isOpen, onClose }) => {
       return;
     }
     if (plan.id === "free") {
-      setConfirmCancel(true);
+      setCancelError("");
+      setConfirmCancel("free");
       return;
     }
+    setConfirmCancel(false);
     setSelectedPlan(plan);
     setStep("payment");
   };
@@ -471,12 +489,17 @@ const UpgradeModal = ({ isOpen, onClose }) => {
                               : t("upgradeNow") || "Upgrade Now"}
                       </button>
 
-                      {isActive && activePlan && plan.id !== "free" && (
+                      {((isActive && activePlan && plan.id !== "free") ||
+                        (plan.id === "free" && confirmCancel === "free")) && (
                         <div className="cancel-plan-section">
-                          {confirmCancel ? (
+                          {confirmCancel === true ||
+                          (plan.id === "free" && confirmCancel === "free") ||
+                          (isActive && confirmCancel === plan.id) ? (
                             <div className="cancel-confirm-box">
                               <span className="cancel-confirm-text">
-                                Cancel your {plan.name} plan now?
+                                {plan.id === "free"
+                                  ? `Downgrade from ${activePlan?.name || "current"} to Free now?`
+                                  : `Cancel your ${plan.name} plan now?`}
                               </span>
                               <div className="cancel-confirm-actions">
                                 <button
@@ -504,7 +527,10 @@ const UpgradeModal = ({ isOpen, onClose }) => {
                             <button
                               type="button"
                               className="cancel-plan-btn"
-                              onClick={() => setConfirmCancel(true)}
+                              onClick={() => {
+                                setCancelError("");
+                                setConfirmCancel(plan.id);
+                              }}
                             >
                               Cancel Plan
                             </button>
