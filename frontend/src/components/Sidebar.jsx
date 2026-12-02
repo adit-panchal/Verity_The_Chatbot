@@ -4,13 +4,6 @@ import {
   Menu,
   Settings,
   Globe,
-  HelpCircle,
-  TrendingUp,
-  LogOut,
-  ChevronDown,
-  User,
-  Trash2,
-  Sparkles,
   Shield,
   Activity,
   LogIn,
@@ -20,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
 import { useNavigate } from "react-router-dom";
@@ -53,6 +46,21 @@ const Sidebar = ({
   const [searchTerm, setSearchTerm] = useState("");
   const [editingChatId, setEditingChatId] = useState(null);
   const [editTitle, setEditTitle] = useState("");
+  const menuContainerRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (event) => {
+      if (
+        showMenuDropdown &&
+        menuContainerRef.current &&
+        !menuContainerRef.current.contains(event.target)
+      ) {
+        setShowMenuDropdown(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, [showMenuDropdown]);
 
   // Check both user context and handling potential case sensitivity
   const isAdmin = user?.role?.toLowerCase() === "admin";
@@ -125,7 +133,7 @@ const Sidebar = ({
           </button>
 
           {/* 👉 Renders for both Guests and Users */}
-          <div className="icon-bar-footer">
+          <div className="icon-bar-footer" ref={menuContainerRef}>
             <button
               className="icon-user-btn"
               onClick={() => setShowMenuDropdown(!showMenuDropdown)}
@@ -174,9 +182,25 @@ const Sidebar = ({
                       <Settings size={18} />
                       <span>{t("settings")}</span>
                     </button>
-                    <button className="menu-item">
-                      <HelpCircle size={18} />
-                      <span>{t("getHelp")}</span>
+                    <button
+                      className="menu-item"
+                      onClick={() => {
+                        setShowMenuDropdown(false);
+                        onOpenUserInfo && onOpenUserInfo();
+                      }}
+                    >
+                      <User size={18} />
+                      <span>{t("myProfile")}</span>
+                    </button>
+                    <button
+                      className="menu-item"
+                      onClick={() => {
+                        setShowMenuDropdown(false);
+                        onOpenLanguage && onOpenLanguage();
+                      }}
+                    >
+                      <Globe size={18} />
+                      <span>{t("language")}</span>
                     </button>
                     <button
                       className="menu-item"
@@ -370,6 +394,7 @@ const Sidebar = ({
           <div className="sidebar-footer">
             <div
               className="menu-dropdown-container"
+              ref={menuContainerRef}
               style={{ position: "relative", width: "100%" }}
             >
               <button
@@ -377,9 +402,10 @@ const Sidebar = ({
                 onClick={() => setShowMenuDropdown(!showMenuDropdown)}
               >
                 <div className="user-avatar">
-                  {user ? (
+                  {user?.name ? (
                     user.name
-                      .split(" ")
+                      .split(/\s+/)
+                      .filter(Boolean)
                       .map((n) => n[0])
                       .join("")
                       .toUpperCase()

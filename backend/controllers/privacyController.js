@@ -12,9 +12,15 @@ const toggleEncryption = async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
 
-    const newEncryptionState = !user.encryption_enabled;
+    const currentPrivacy =
+      user.privacy_settings && typeof user.privacy_settings === "object"
+        ? { ...user.privacy_settings }
+        : {};
+    const newEncryptionState = !(currentPrivacy.encryptionEnabled ?? true);
+    currentPrivacy.encryptionEnabled = newEncryptionState;
+
     await UserService.update(req.user.id, {
-      encryption_enabled: newEncryptionState,
+      privacy_settings: currentPrivacy,
     });
 
     res.status(200).json({
@@ -119,8 +125,19 @@ const updateRetentionPolicy = async (req, res) => {
   const { days } = req.body;
 
   try {
+    const user = await UserService.findById(req.user.id);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    const currentPrivacy =
+      user.privacy_settings && typeof user.privacy_settings === "object"
+        ? { ...user.privacy_settings }
+        : {};
+    currentPrivacy.dataRetentionDays = days;
+
     await UserService.update(req.user.id, {
-      data_retention_days: days,
+      privacy_settings: currentPrivacy,
     });
 
     res.status(200).json({

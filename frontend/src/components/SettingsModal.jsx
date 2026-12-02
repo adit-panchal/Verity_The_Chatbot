@@ -64,19 +64,23 @@ const SettingsModal = ({ isOpen, onClose }) => {
   }, []);
 
   useEffect(() => {
-    if (user) {
+    if (user && isOpen) {
       setFormData((prev) => ({
         ...prev,
         name: user.name || "",
         email: user.email || "",
-        nickname: user.nickname || user.name?.split(" ")[0] || "",
+        nickname: user.nickname || user.name?.split(/\s+/).filter(Boolean)[0] || "",
         workType: user.workType || "Engineering",
         preferences: user.preferences || "",
         notifications:
           user.notifications !== undefined ? user.notifications : true,
+        theme: user.settings?.theme || localStorage.getItem("theme") || prev.theme || "dark",
+        language: user.settings?.language || prev.language || "en",
+        autoTranslate: user.settings?.autoTranslate ?? false,
         encryptionEnabled: user.privacySettings?.encryptionEnabled ?? true,
         collectAnalytics: user.privacySettings?.collectAnalytics ?? true,
       }));
+      setError("");
     }
   }, [user, isOpen]);
 
@@ -105,29 +109,37 @@ const SettingsModal = ({ isOpen, onClose }) => {
 
   const handleSave = async (e) => {
     e.preventDefault();
+    if (!formData.name.trim()) {
+      setError("Full name is required");
+      return;
+    }
+    if (!formData.email.trim()) {
+      setError("Email address is required");
+      return;
+    }
+
     setLoading(true);
     setError("");
     setSuccess(false);
 
     try {
       const payload = {
-        name: formData.name,
-        email: formData.email,
+        name: formData.name.trim(),
+        email: formData.email.trim(),
         workType: formData.workType,
         nickname: formData.nickname,
         preferences: formData.preferences,
         notifications: formData.notifications,
         theme: formData.theme,
         language: formData.language,
+        autoTranslate: !!formData.autoTranslate,
         encryptionEnabled: formData.encryptionEnabled,
         collectAnalytics: formData.collectAnalytics,
       };
-      console.log("Saving changes with payload:", payload);
 
       const { data } = await settingsService.updateSettings(payload);
 
-      console.log("Save successful, updated user:", data);
-      updateUser(data);
+      updateUser(data.user || data);
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
     } catch (err) {
@@ -135,7 +147,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
       setError(
         err.response?.data?.message ||
           err.message ||
-          "Failed to update profile",
+          "Failed to update settings",
       );
     } finally {
       setLoading(false);
@@ -183,9 +195,10 @@ const SettingsModal = ({ isOpen, onClose }) => {
                         zIndex: 2,
                       }}
                     >
-                      {formData.name
+                      {formData.name?.trim()
                         ? formData.name
-                            .split(" ")
+                            .split(/\s+/)
+                            .filter(Boolean)
                             .map((n) => n[0])
                             .join("")
                             .toUpperCase()

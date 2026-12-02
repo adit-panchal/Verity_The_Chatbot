@@ -24,29 +24,36 @@ const LanguageSelector = ({
   currentLanguage = "en",
   onSelectLanguage,
 }) => {
-  const [selected, setSelected] = useState(currentLanguage);
+  const [draftLanguage, setDraftLanguage] = useState(null);
   const { t } = useLanguage();
+  const selected = draftLanguage ?? currentLanguage;
 
   if (!isOpen) return null;
 
+  const handleClose = () => {
+    setDraftLanguage(null);
+    onClose();
+  };
+
   const handleSelect = (code) => {
-    setSelected(code);
+    setDraftLanguage(code);
   };
 
   const handleApply = () => {
     onSelectLanguage(selected);
+    setDraftLanguage(null);
     onClose();
   };
 
   return (
-    <div className="language-modal-overlay" onClick={onClose}>
+    <div className="language-modal-overlay" onClick={handleClose}>
       <div className="language-modal" onClick={(e) => e.stopPropagation()}>
         <div className="language-modal-header">
           <h2 className="language-modal-title">
             <Globe size={24} className="text-emerald-500" />
             {t("selectLanguage")}
           </h2>
-          <button className="language-modal-close" onClick={onClose}>
+          <button className="language-modal-close" onClick={handleClose}>
             <X size={20} />
           </button>
         </div>
@@ -71,7 +78,7 @@ const LanguageSelector = ({
         </div>
 
         <div className="language-footer">
-          <button className="lang-cancel-btn" onClick={onClose}>
+          <button className="lang-cancel-btn" onClick={handleClose}>
             {t("cancel")}
           </button>
           <button className="lang-apply-btn" onClick={handleApply}>

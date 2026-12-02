@@ -112,6 +112,8 @@ const registerUser = async (req, res) => {
         nickname: user.nickname || "",
         notifications: user.notifications,
         preferences: user.preferences || "",
+        settings: user.settings || {},
+        privacySettings: user.privacy_settings || {},
         token,
       });
     } else {
@@ -165,6 +167,8 @@ const loginUser = async (req, res) => {
         nickname: user.nickname || "",
         notifications: user.notifications,
         preferences: user.preferences || "",
+        settings: user.settings || {},
+        privacySettings: user.privacy_settings || {},
         token,
       });
     }
@@ -201,6 +205,8 @@ const getMe = async (req, res) => {
       nickname: user.nickname || "",
       notifications: user.notifications,
       preferences: user.preferences || "",
+      settings: user.settings || {},
+      privacySettings: user.privacy_settings || {},
     });
   } catch (error) {
     console.error("[Auth] Get me error:", error);
@@ -284,6 +290,8 @@ const updateUserProfile = async (req, res) => {
       nickname: updatedUser.nickname || "",
       notifications: updatedUser.notifications,
       preferences: updatedUser.preferences || "",
+      settings: updatedSettings,
+      privacySettings: updatedUser.privacy_settings || {},
       token: generateToken(updatedUser.id),
     });
   } catch (error) {

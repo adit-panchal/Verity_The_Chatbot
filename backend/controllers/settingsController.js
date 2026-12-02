@@ -7,6 +7,42 @@ const supabase = require("../config/supabase");
  * Manages user preferences, customization, and privacy settings
  */
 
+const formatSettingsPayload = (user) => {
+  const s = user?.settings && typeof user.settings === "object" ? user.settings : {};
+  const p =
+    user?.privacy_settings && typeof user.privacy_settings === "object"
+      ? user.privacy_settings
+      : {};
+  return {
+    settings: {
+      defaultModel: s.defaultModel || "openai/gpt-oss-20b",
+      useSearch: s.useSearch ?? false,
+      temperature: s.temperature ?? 0.6,
+      language: s.language || "en",
+      theme: s.theme || "dark",
+      autoTranslate: s.autoTranslate ?? false,
+    },
+    privacy: {
+      encryptionEnabled: p.encryptionEnabled ?? true,
+      collectAnalytics: p.collectAnalytics ?? true,
+      dataRetentionDays: p.dataRetentionDays || 365,
+    },
+    user: {
+      _id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      subscription: user.subscription,
+      workType: user.work_type,
+      nickname: user.nickname || "",
+      notifications: user.notifications,
+      preferences: user.preferences || "",
+      settings: s,
+      privacySettings: p,
+    },
+  };
+};
+
 // Get user settings
 exports.getSettings = async (req, res) => {
   try {
@@ -17,20 +53,10 @@ exports.getSettings = async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
 
+    const formatted = formatSettingsPayload(user);
     res.json({
       success: true,
-      settings: {
-        defaultModel: user.default_model || "Groq-pro",
-        useSearch: user.use_search || false,
-        temperature: user.temperature || 0.6,
-        language: user.language || "en",
-        theme: user.theme || "dark",
-      },
-      privacy: {
-        encryptionEnabled: user.encryption_enabled ?? true,
-        collectAnalytics: user.collect_analytics ?? true,
-        dataRetentionDays: user.data_retention_days || 365,
-      },
+      ...formatted,
       preferences: user.preferences || {},
     });
   } catch (error) {
@@ -45,12 +71,18 @@ exports.updateSettings = async (req, res) => {
   try {
     console.log("[UpdateSettings] Request received:", req.body);
     const userId = req.user.id || req.user._id;
+    const existingUser = await UserService.findById(userId);
+    if (!existingUser) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
     const {
       defaultModel,
       useSearch,
       temperature,
       language,
       theme,
+      autoTranslate,
       name,
       email,
       nickname,
@@ -62,36 +94,66 @@ exports.updateSettings = async (req, res) => {
       dataRetentionDays,
     } = req.body;
 
-    const updateData = {};
+    const currentSettings =
+      existingUser.settings && typeof existingUser.settings === "object"
+        ? { ...existingUser.settings }
+        : {};
+    const currentPrivacy =
+      existingUser.privacy_settings &&
+      typeof existingUser.privacy_settings === "object"
+        ? { ...existingUser.privacy_settings }
+        : {};
 
-    if (defaultModel) updateData.default_model = defaultModel;
-    if (useSearch !== undefined) updateData.use_search = useSearch;
+    if (defaultModel !== undefined) currentSettings.defaultModel = defaultModel;
+    if (useSearch !== undefined) currentSettings.useSearch = useSearch;
     if (temperature !== undefined)
-      updateData.temperature = Math.max(0, Math.min(2, temperature));
-    if (name !== undefined) updateData.name = name;
-    if (email !== undefined) updateData.email = email.toLowerCase();
+      currentSettings.temperature = Math.max(0, Math.min(2, temperature));
+    if (language !== undefined) currentSettings.language = language;
+    if (theme !== undefined) currentSettings.theme = theme;
+    if (autoTranslate !== undefined)
+      currentSettings.autoTranslate = autoTranslate;
+
+    if (encryptionEnabled !== undefined)
+      currentPrivacy.encryptionEnabled = encryptionEnabled;
+    if (collectAnalytics !== undefined)
+      currentPrivacy.collectAnalytics = collectAnalytics;
+    if (dataRetentionDays !== undefined)
+      currentPrivacy.dataRetentionDays = dataRetentionDays;
+
+    const updateData = {
+      settings: currentSettings,
+      privacy_settings: currentPrivacy,
+    };
+
+    if (name !== undefined && String(name).trim()) {
+      updateData.name = String(name).trim();
+    }
+    if (email !== undefined && String(email).trim()) {
+      const normalizedEmail = String(email).toLowerCase().trim();
+      if (normalizedEmail !== existingUser.email) {
+        const duplicate = await UserService.findByEmail(normalizedEmail);
+        if (duplicate && duplicate.id !== userId) {
+          return res.status(400).json({ message: "Email is already in use" });
+        }
+      }
+      updateData.email = normalizedEmail;
+    }
     if (nickname !== undefined) updateData.nickname = nickname;
     if (workType !== undefined) updateData.work_type = workType;
     if (preferences !== undefined) updateData.preferences = preferences;
     if (notifications !== undefined) updateData.notifications = notifications;
-    if (language !== undefined) updateData.language = language;
-    if (theme !== undefined) updateData.theme = theme;
-    if (encryptionEnabled !== undefined)
-      updateData.encryption_enabled = encryptionEnabled;
-    if (collectAnalytics !== undefined)
-      updateData.collect_analytics = collectAnalytics;
-    if (dataRetentionDays !== undefined)
-      updateData.data_retention_days = dataRetentionDays;
 
     console.log("[UpdateSettings] Update data:", updateData);
 
-    const user = await UserService.update(userId, updateData);
+    const updatedUser = await UserService.update(userId, updateData);
+    const formatted = formatSettingsPayload(updatedUser);
 
     res.json({
       success: true,
-      settings: user,
+      ...formatted,
     });
   } catch (error) {
+    console.error("[UpdateSettings] Error:", error);
     res
       .status(500)
       .json({ message: "Error updating settings", error: error.message });
@@ -102,26 +164,37 @@ exports.updateSettings = async (req, res) => {
 exports.updatePrivacy = async (req, res) => {
   try {
     const userId = req.user.id || req.user._id;
-    const { encryptionEnabled, collectAnalytics, dataRetentionDays } = req.body;
+    const existingUser = await UserService.findById(userId);
+    if (!existingUser) {
+      return res.status(404).json({ message: "User not found" });
+    }
 
-    const updateData = {};
+    const { encryptionEnabled, collectAnalytics, dataRetentionDays } = req.body;
+    const currentPrivacy =
+      existingUser.privacy_settings &&
+      typeof existingUser.privacy_settings === "object"
+        ? { ...existingUser.privacy_settings }
+        : {};
 
     if (encryptionEnabled !== undefined)
-      updateData.encryption_enabled = encryptionEnabled;
+      currentPrivacy.encryptionEnabled = encryptionEnabled;
     if (collectAnalytics !== undefined)
-      updateData.collect_analytics = collectAnalytics;
+      currentPrivacy.collectAnalytics = collectAnalytics;
     if (dataRetentionDays !== undefined)
-      updateData.data_retention_days = dataRetentionDays;
+      currentPrivacy.dataRetentionDays = dataRetentionDays;
 
-    const user = await UserService.update(userId, updateData);
+    const user = await UserService.update(userId, {
+      privacy_settings: currentPrivacy,
+    });
+    const savedPrivacy = user.privacy_settings || currentPrivacy;
 
     res.json({
       success: true,
       message: "Privacy settings updated",
       privacy: {
-        encryptionEnabled: user.encryption_enabled,
-        collectAnalytics: user.collect_analytics,
-        dataRetentionDays: user.data_retention_days,
+        encryptionEnabled: savedPrivacy.encryptionEnabled ?? true,
+        collectAnalytics: savedPrivacy.collectAnalytics ?? true,
+        dataRetentionDays: savedPrivacy.dataRetentionDays || 365,
       },
     });
   } catch (error) {
@@ -141,14 +214,25 @@ exports.setSystemPrompt = async (req, res) => {
       return res.status(400).json({ message: "System prompt cannot be empty" });
     }
 
+    const existingUser = await UserService.findById(userId);
+    if (!existingUser) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    const currentSettings =
+      existingUser.settings && typeof existingUser.settings === "object"
+        ? { ...existingUser.settings }
+        : {};
+    currentSettings.systemPrompt = systemPrompt;
+
     const user = await UserService.update(userId, {
-      system_prompt: systemPrompt,
+      settings: currentSettings,
     });
 
     res.json({
       success: true,
       message: "System prompt updated",
-      systemPrompt: user.system_prompt,
+      systemPrompt: user.settings?.systemPrompt || systemPrompt,
     });
   } catch (error) {
     res
@@ -165,7 +249,7 @@ exports.getSystemPrompt = async (req, res) => {
 
     res.json({
       success: true,
-      systemPrompt: user?.system_prompt || null,
+      systemPrompt: user?.settings?.systemPrompt || null,
     });
   } catch (error) {
     res
@@ -178,8 +262,15 @@ exports.getSystemPrompt = async (req, res) => {
 exports.requestDataExport = async (req, res) => {
   try {
     const userId = req.user.id || req.user._id;
+    const existingUser = await UserService.findById(userId);
+    const currentSettings =
+      existingUser?.settings && typeof existingUser.settings === "object"
+        ? { ...existingUser.settings }
+        : {};
+    currentSettings.dataExportRequested = new Date().toISOString();
+
     await UserService.update(userId, {
-      data_export_requested: new Date().toISOString(),
+      settings: currentSettings,
     });
 
     res.json({
