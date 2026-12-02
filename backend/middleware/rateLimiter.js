@@ -21,8 +21,9 @@ const chatLimiter = rateLimit({
 
   // Track requests by User ID if logged in, otherwise use their IP address
   keyGenerator: (req) => {
-    return req.user
-      ? req.user._id.toString()
+    const userId = req.user?._id || req.user?.id;
+    return userId
+      ? userId.toString()
       : rateLimit.ipKeyGenerator(req.ip);
   },
 

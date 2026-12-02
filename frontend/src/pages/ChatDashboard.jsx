@@ -1,7 +1,11 @@
 import { useState, useEffect } from "react";
 import { Menu, TrendingUp } from "lucide-react"; // 👉 Added TrendingUp here!
 import { useLanguage } from "../context/LanguageContext";
-import { chatService, UPLOADS_BASE_PATH } from "../services/api";
+import {
+  chatService,
+  API_BASE_PATH,
+  UPLOADS_BASE_PATH,
+} from "../services/api";
 import {
   exportChatAsMarkdown,
   exportChatAsText,

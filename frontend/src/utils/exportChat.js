@@ -91,10 +91,9 @@ const generateProfessionalFilename = (title, extension) => {
 const cleanContentForPDF = (text) => {
   let lines = text.split("\n");
   let contentStarted = false;
-  let hasFoundContent = false;
 
   // Filter out the brief message section at the top
-  lines = lines.filter((line, index) => {
+  lines = lines.filter((line) => {
     const trimmed = line.trim();
     const lowerLine = trimmed.toLowerCase();
 
@@ -115,7 +114,6 @@ const cleanContentForPDF = (text) => {
         return false; // Skip these lines
       } else {
         contentStarted = true; // Once we hit actual content, stop filtering these lines
-        hasFoundContent = true;
       }
     }
 
@@ -299,7 +297,7 @@ export const exportToPDF = async (messages, chatTitle = "Solution") => {
         const lines = pdf.splitTextToSize(fullText, contentWidth);
 
         // Improved line spacing for readability
-        lines.forEach((line, index) => {
+        lines.forEach((line) => {
           checkPageBreak(6);
           pdf.text(line, margin, yPosition);
           yPosition += 6;

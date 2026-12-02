@@ -1,4 +1,5 @@
 const UserService = require("../services/userService");
+const Chat = require("../models/Chat");
 const supabase = require("../config/supabase");
 
 // @desc    Toggle End-to-End Encryption
@@ -38,11 +39,37 @@ const exportUserData = async (req, res) => {
     const { data: chats, error } = await supabase
       .from("chats")
       .select("*")
-      .eq("user_id", req.user.id);
+      .eq("user_id", req.user.id)
+      .order("updated_at", { ascending: false });
 
     if (error) {
       throw error;
     }
+
+    const chatIds = (chats || []).map((c) => c.id);
+    let messagesByChatId = {};
+    if (chatIds.length > 0) {
+      const { data: msgs, error: msgError } = await supabase
+        .from("messages")
+        .select("id, chat_id, role, content, attachments, created_at")
+        .in("chat_id", chatIds)
+        .order("created_at", { ascending: true });
+
+      if (msgError) {
+        throw msgError;
+      }
+
+      messagesByChatId = (msgs || []).reduce((acc, msg) => {
+        if (!acc[msg.chat_id]) acc[msg.chat_id] = [];
+        acc[msg.chat_id].push(msg);
+        return acc;
+      }, {});
+    }
+
+    const chatHistory = (chats || []).map((chat) => ({
+      ...chat,
+      messages: messagesByChatId[chat.id] || [],
+    }));
 
     const exportData = {
       userProfile: {
@@ -53,7 +80,7 @@ const exportUserData = async (req, res) => {
         subscription: user.subscription,
         created_at: user.created_at,
       },
-      chatHistory: chats || [],
+      chatHistory,
       exportDate: new Date().toISOString(),
       format: "JSON",
     };
@@ -71,15 +98,8 @@ const deleteUserData = async (req, res) => {
   try {
     const userId = req.user.id;
 
-    // Delete associated chats
-    const { error: chatError } = await supabase
-      .from("chats")
-      .delete()
-      .eq("user_id", userId);
-
-    if (chatError) {
-      throw chatError;
-    }
+    // Delete associated messages and chats
+    await Chat.deleteMany({ user_id: userId });
 
     // Delete user
     await UserService.delete(userId);

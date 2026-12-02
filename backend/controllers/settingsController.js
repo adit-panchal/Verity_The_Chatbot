@@ -1,4 +1,5 @@
 const UserService = require("../services/userService");
+const Chat = require("../models/Chat");
 const supabase = require("../config/supabase");
 
 /**
@@ -213,15 +214,8 @@ exports.deleteAccount = async (req, res) => {
       return res.status(401).json({ message: "Invalid password" });
     }
 
-    // Delete user and associated chats
-    const { error: chatError } = await supabase
-      .from("chats")
-      .delete()
-      .eq("user_id", userId);
-
-    if (chatError) {
-      throw chatError;
-    }
+    // Delete user's messages and chats
+    await Chat.deleteMany({ user_id: userId });
 
     await UserService.delete(userId);
 
@@ -243,30 +237,33 @@ exports.getUsageStats = async (req, res) => {
 
     const { data: chats, error } = await supabase
       .from("chats")
-      .select("*")
+      .select("id")
       .eq("user_id", userId);
 
     if (error) {
       throw error;
     }
 
-    const totalChats = chats?.length || 0;
-    const totalMessages = chats?.reduce(
-      (sum, chat) => sum + (chat.messages?.length || 0),
-      0
-    ) || 0;
+    const chatIds = (chats || []).map((c) => c.id);
+    const totalChats = chatIds.length;
 
+    let messages = [];
+    if (chatIds.length > 0) {
+      const { data: msgData, error: msgError } = await supabase
+        .from("messages")
+        .select("content")
+        .in("chat_id", chatIds);
+
+      if (msgError) {
+        throw msgError;
+      }
+      messages = msgData || [];
+    }
+
+    const totalMessages = messages.length;
     // Calculate approximate tokens (rough estimate: 1 token ≈ 4 characters)
     const totalTokens = Math.round(
-      chats?.reduce((sum, chat) => {
-        return (
-          sum +
-          (chat.messages?.reduce(
-            (msgSum, msg) => msgSum + (msg.content?.length || 0) / 4,
-            0
-          ) || 0)
-        );
-      }, 0) || 0
+      messages.reduce((sum, msg) => sum + (msg.content?.length || 0) / 4, 0)
     );
 
     res.json({

@@ -14,14 +14,14 @@ export default defineConfig({
         secure: false,
         ws: true,
         timeout: 180000, // 3 min for image generation
-        configure: (proxy, _options) => {
-          proxy.on("error", (err, _req, _res) => {
+        configure: (proxy) => {
+          proxy.on("error", (err) => {
             console.log("proxy error", err);
           });
-          proxy.on("proxyReq", (proxyReq, req, _res) => {
+          proxy.on("proxyReq", (proxyReq, req) => {
             console.log("Sending Request to the Target:", req.method, req.url);
           });
-          proxy.on("proxyRes", (proxyRes, req, _res) => {
+          proxy.on("proxyRes", (proxyRes, req) => {
             console.log(
               "Received Response from the Target:",
               proxyRes.statusCode,
@@ -29,6 +29,11 @@ export default defineConfig({
             );
           });
         },
+      },
+      "/uploads": {
+        target: "http://localhost:5005",
+        changeOrigin: true,
+        secure: false,
       },
     },
   },

@@ -39,30 +39,6 @@ const PrivacySettingsModal = ({ isOpen, onClose }) => {
     }
   }, [user]);
 
-  const handleToggleEncryption = async () => {
-    try {
-      setLoading(true);
-      const res = await privacyService.toggleEncryption();
-      setSettings((prev) => ({
-        ...prev,
-        encryptionEnabled: res.data.encryptionEnabled,
-      }));
-      // Update global user context as well
-      if (user) {
-        updateUser({
-          privacySettings: {
-            ...user.privacySettings,
-            encryptionEnabled: res.data.encryptionEnabled,
-          },
-        });
-      }
-    } catch (err) {
-      console.error("Failed to toggle encryption", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const handleRetentionChange = (e) => {
     const days = parseInt(e.target.value);
     setSettings((prev) => ({ ...prev, retentionDays: days }));

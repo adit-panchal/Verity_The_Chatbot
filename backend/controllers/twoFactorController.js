@@ -1,5 +1,5 @@
 const TwoFactor = require("../models/TwoFactor");
-const User = require("../models/User");
+const UserService = require("../services/userService");
 const SecurityLog = require("../models/SecurityLog");
 const {
   generateEmailOTP,
@@ -20,44 +20,39 @@ const {
 exports.enable2FA = async (req, res) => {
   try {
     const userId = req.user.id;
-    const user = await User.findById(userId);
+    const user = await UserService.findById(userId);
 
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
 
-    if (user.twoFactorEnabled) {
+    if (user.two_factor_enabled) {
       return res.status(400).json({ message: "2FA is already enabled" });
     }
 
-    // Create or update TwoFactor record
-    let twoFactor = await TwoFactor.findOne({ user: userId });
+    const { plainCodes, storedCodes } = TwoFactor.generateBackupCodesList(10);
+    const existing = await TwoFactor.findOne({ user_id: userId });
 
-    if (!twoFactor) {
-      twoFactor = new TwoFactor({
-        user: userId,
+    if (!existing) {
+      await TwoFactor.create({
+        user_id: userId,
         method: "email",
+        backup_codes: storedCodes,
       });
     } else {
-      twoFactor.method = "email";
+      await TwoFactor.updateOne(
+        { user_id: userId },
+        { method: "email", backup_codes: storedCodes }
+      );
     }
 
-    // Generate backup codes
-    const backupCodes = twoFactor.generateBackupCodes(10);
-    await twoFactor.save();
+    await UserService.update(userId, {
+      two_factor_enabled: true,
+      two_factor_method: "email",
+    });
 
-    // Update user
-    user.twoFactorEnabled = true;
-    user.twoFactorMethod = "email";
-    await user.save();
-
-    // Send email notification
-    await send2FAEnabledAlert(user.email, user.name);
-
-    // Send backup codes via email
-    await sendBackupCodesEmail(user.email, user.name, backupCodes);
-
-    // Log security event
+    await send2FAEnabledAlert(user.email, user.name).catch(console.error);
+    await sendBackupCodesEmail(user.email, user.name, plainCodes).catch(console.error);
     await SecurityLog.logEvent(userId, "2fa_enabled", true, req, {
       method: "email",
     });
@@ -65,7 +60,7 @@ exports.enable2FA = async (req, res) => {
     res.status(200).json({
       message: "Two-Factor Authentication enabled successfully",
       method: "email",
-      backupCodes, // Return once for user to save
+      backupCodes: plainCodes,
     });
   } catch (error) {
     console.error("Enable 2FA error:", error);
@@ -81,41 +76,40 @@ exports.disable2FA = async (req, res) => {
     const userId = req.user.id;
     const { password } = req.body;
 
-    // Verify password before disabling
-    const user = await User.findById(userId).select("+password");
+    const user = await UserService.findById(userId);
 
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
 
-    const isMatch = await user.matchPassword(password);
+    const isMatch = await UserService.comparePassword(password || "", user.password);
     if (!isMatch) {
       return res.status(401).json({ message: "Incorrect password" });
     }
 
-    if (!user.twoFactorEnabled) {
+    if (!user.two_factor_enabled) {
       return res.status(400).json({ message: "2FA is not enabled" });
     }
 
-    // Update user
-    user.twoFactorEnabled = false;
-    user.twoFactorMethod = "none";
-    await user.save();
+    await UserService.update(userId, {
+      two_factor_enabled: false,
+      two_factor_method: "none",
+    });
 
-    // Update TwoFactor record
-    const twoFactor = await TwoFactor.findOne({ user: userId });
+    const twoFactor = await TwoFactor.findOne({ user_id: userId });
     if (twoFactor) {
-      twoFactor.method = "none";
-      twoFactor.emailOTP = undefined;
-      twoFactor.backupCodes = [];
-      twoFactor.trustedDevices = [];
-      await twoFactor.save();
+      await TwoFactor.updateOne(
+        { user_id: userId },
+        {
+          method: "none",
+          email_otp: null,
+          backup_codes: [],
+          trusted_devices: [],
+        }
+      );
     }
 
-    // Send email notification
-    await send2FADisabledAlert(user.email, user.name);
-
-    // Log security event
+    await send2FADisabledAlert(user.email, user.name).catch(console.error);
     await SecurityLog.logEvent(userId, "2fa_disabled", true, req);
 
     res.status(200).json({
@@ -129,7 +123,7 @@ exports.disable2FA = async (req, res) => {
 
 // @desc    Send OTP to user's email (during login)
 // @route   POST /api/2fa/send-otp
-// @access  Public (but requires valid email/password first)
+// @access  Public
 exports.sendOTP = async (req, res) => {
   try {
     const { email } = req.body;
@@ -138,61 +132,46 @@ exports.sendOTP = async (req, res) => {
       return res.status(400).json({ message: "Email is required" });
     }
 
-    const user = await User.findOne({ email });
+    const user = await UserService.findByEmail(email);
 
-    if (!user) {
-      // Don't reveal if user exists
+    if (!user || !user.two_factor_enabled || user.two_factor_method !== "email") {
       return res.status(200).json({
         message: "If 2FA is enabled, an OTP has been sent to your email",
       });
     }
 
-    if (!user.twoFactorEnabled || user.twoFactorMethod !== "email") {
-      return res.status(200).json({
-        message: "If 2FA is enabled, an OTP has been sent to your email",
-      });
-    }
-
-    const twoFactor = await TwoFactor.findOne({ user: user._id });
+    const twoFactor = await TwoFactor.findOne({ user_id: user.id });
 
     if (!twoFactor) {
       return res.status(500).json({ message: "2FA configuration not found" });
     }
 
-    // Check if account is locked
-    if (twoFactor.isLocked()) {
+    if (TwoFactor.isLocked(twoFactor)) {
       const lockTime = Math.ceil(
-        (twoFactor.lockedUntil - Date.now()) / 1000 / 60
+        (new Date(twoFactor.locked_until).getTime() - Date.now()) / 1000 / 60
       );
       return res.status(429).json({
         message: `Account temporarily locked. Try again in ${lockTime} minutes`,
-        lockedUntil: twoFactor.lockedUntil,
+        lockedUntil: twoFactor.locked_until,
       });
     }
 
-    // Generate OTP
     const otp = generateEmailOTP();
-    const expiresAt = getOTPExpiry(10); // 10 minutes
+    const expiresAt = getOTPExpiry(10).toISOString();
 
-    // Save OTP
-    twoFactor.emailOTP = {
-      code: otp,
-      expiresAt,
-      attempts: 0,
-    };
-    await twoFactor.save();
+    await TwoFactor.updateOne(
+      { user_id: user.id },
+      { email_otp: { code: otp, expiresAt, attempts: 0 } }
+    );
 
-    // Send OTP email
     await sendOTPEmail(user.email, otp, user.name);
-
-    // Log event
-    await SecurityLog.logEvent(user._id, "2fa_otp_sent", true, req, {
+    await SecurityLog.logEvent(user.id, "2fa_otp_sent", true, req, {
       method: "email",
     });
 
     res.status(200).json({
       message: "Verification code sent to your email",
-      expiresIn: 600, // seconds
+      expiresIn: 600,
     });
   } catch (error) {
     console.error("Send OTP error:", error);
@@ -211,86 +190,83 @@ exports.verifyOTP = async (req, res) => {
       return res.status(400).json({ message: "Email and OTP are required" });
     }
 
-    const user = await User.findOne({ email });
-
+    const user = await UserService.findByEmail(email);
     if (!user) {
       return res.status(401).json({ message: "Invalid credentials" });
     }
 
-    const twoFactor = await TwoFactor.findOne({ user: user._id });
-
+    const twoFactor = await TwoFactor.findOne({ user_id: user.id });
     if (!twoFactor) {
       return res.status(500).json({ message: "2FA configuration not found" });
     }
 
-    // Check if account is locked
-    if (twoFactor.isLocked()) {
+    if (TwoFactor.isLocked(twoFactor)) {
       const lockTime = Math.ceil(
-        (twoFactor.lockedUntil - Date.now()) / 1000 / 60
+        (new Date(twoFactor.locked_until).getTime() - Date.now()) / 1000 / 60
       );
       return res.status(429).json({
         message: `Account temporarily locked. Try again in ${lockTime} minutes`,
       });
     }
 
-    // Check if OTP exists
-    if (!twoFactor.emailOTP || !twoFactor.emailOTP.code) {
+    if (!twoFactor.email_otp || !twoFactor.email_otp.code) {
       return res.status(400).json({ message: "No OTP found. Please request a new one" });
     }
 
-    // Check if OTP is expired
-    if (isOTPExpired(twoFactor.emailOTP.expiresAt)) {
+    if (isOTPExpired(twoFactor.email_otp.expiresAt)) {
       return res.status(400).json({ message: "OTP has expired. Please request a new one" });
     }
 
-    // Verify OTP
-    if (twoFactor.emailOTP.code !== otp) {
-      // Increment failed attempts
-      await twoFactor.incrementFailedAttempts();
-
-      // Log failed attempt
-      await SecurityLog.logEvent(user._id, "2fa_verified_failed", false, req, {
+    if (twoFactor.email_otp.code !== otp) {
+      const updated = await TwoFactor.incrementFailedAttempts(twoFactor);
+      await SecurityLog.logEvent(user.id, "2fa_verified_failed", false, req, {
         method: "email",
         reason: "invalid_otp",
       });
 
       return res.status(401).json({
         message: "Invalid verification code",
-        attemptsRemaining: Math.max(0, 5 - twoFactor.failedAttempts),
+        attemptsRemaining: Math.max(0, 5 - (updated?.failed_attempts || 1)),
       });
     }
 
-    // OTP is valid - reset failed attempts
-    await twoFactor.resetFailedAttempts();
-
-    // Clear used OTP
-    twoFactor.emailOTP = undefined;
-    twoFactor.lastVerified = new Date();
-
-    // Handle device trust
     let deviceId = null;
+    const trustedDevices = Array.isArray(twoFactor.trusted_devices)
+      ? [...twoFactor.trusted_devices]
+      : [];
+
     if (trustDevice) {
       const userAgent = req.headers["user-agent"] || "unknown";
-      const ip = req.ip || req.connection.remoteAddress || "unknown";
+      const ip = req.ip || req.connection?.remoteAddress || "unknown";
       deviceId = generateDeviceId(userAgent, ip);
+      const now = Date.now();
 
-      twoFactor.addTrustedDevice(
+      trustedDevices.push({
         deviceId,
-        "Web Browser", // You can parse user agent for better name
+        deviceName: "Web Browser",
         userAgent,
         ip,
-        30 // Trust for 30 days
-      );
+        createdAt: new Date(now).toISOString(),
+        trustedUntil: new Date(now + 30 * 24 * 60 * 60 * 1000).toISOString(),
+      });
 
-      await SecurityLog.logEvent(user._id, "2fa_device_trusted", true, req, {
+      await SecurityLog.logEvent(user.id, "2fa_device_trusted", true, req, {
         deviceId,
       });
     }
 
-    await twoFactor.save();
+    await TwoFactor.updateOne(
+      { user_id: user.id },
+      {
+        email_otp: null,
+        failed_attempts: 0,
+        locked_until: null,
+        last_verified: new Date().toISOString(),
+        trusted_devices: trustedDevices,
+      }
+    );
 
-    // Log successful verification
-    await SecurityLog.logEvent(user._id, "2fa_verified_success", true, req, {
+    await SecurityLog.logEvent(user.id, "2fa_verified_success", true, req, {
       method: "email",
     });
 
@@ -316,51 +292,40 @@ exports.verifyBackupCode = async (req, res) => {
       return res.status(400).json({ message: "Email and backup code are required" });
     }
 
-    const user = await User.findOne({ email });
-
+    const user = await UserService.findByEmail(email);
     if (!user) {
       return res.status(401).json({ message: "Invalid credentials" });
     }
 
-    const twoFactor = await TwoFactor.findOne({ user: user._id });
-
+    const twoFactor = await TwoFactor.findOne({ user_id: user.id });
     if (!twoFactor) {
       return res.status(500).json({ message: "2FA configuration not found" });
     }
 
-    // Check if account is locked
-    if (twoFactor.isLocked()) {
+    if (TwoFactor.isLocked(twoFactor)) {
       const lockTime = Math.ceil(
-        (twoFactor.lockedUntil - Date.now()) / 1000 / 60
+        (new Date(twoFactor.locked_until).getTime() - Date.now()) / 1000 / 60
       );
       return res.status(429).json({
         message: `Account temporarily locked. Try again in ${lockTime} minutes`,
       });
     }
 
-    // Verify backup code
-    const isValid = twoFactor.verifyBackupCode(backupCode);
-
+    const isValid = await TwoFactor.verifyAndConsumeBackupCode(twoFactor, backupCode);
     if (!isValid) {
-      await twoFactor.incrementFailedAttempts();
-
-      await SecurityLog.logEvent(user._id, "2fa_verified_failed", false, req, {
+      const updated = await TwoFactor.incrementFailedAttempts(twoFactor);
+      await SecurityLog.logEvent(user.id, "2fa_verified_failed", false, req, {
         method: "backup_code",
         reason: "invalid_code",
       });
 
       return res.status(401).json({
         message: "Invalid backup code",
-        attemptsRemaining: Math.max(0, 5 - twoFactor.failedAttempts),
+        attemptsRemaining: Math.max(0, 5 - (updated?.failed_attempts || 1)),
       });
     }
 
-    // Backup code is valid
-    await twoFactor.resetFailedAttempts();
-    await twoFactor.save();
-
-    // Log successful verification
-    await SecurityLog.logEvent(user._id, "2fa_backup_code_used", true, req);
+    await SecurityLog.logEvent(user.id, "2fa_backup_code_used", true, req);
 
     res.status(200).json({
       message: "Backup code verified successfully",
@@ -381,41 +346,34 @@ exports.regenerateBackupCodes = async (req, res) => {
     const userId = req.user.id;
     const { password } = req.body;
 
-    // Verify password
-    const user = await User.findById(userId).select("+password");
-
+    const user = await UserService.findById(userId);
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
 
-    const isMatch = await user.matchPassword(password);
+    const isMatch = await UserService.comparePassword(password || "", user.password);
     if (!isMatch) {
       return res.status(401).json({ message: "Incorrect password" });
     }
 
-    if (!user.twoFactorEnabled) {
+    if (!user.two_factor_enabled) {
       return res.status(400).json({ message: "2FA is not enabled" });
     }
 
-    const twoFactor = await TwoFactor.findOne({ user: userId });
-
+    const twoFactor = await TwoFactor.findOne({ user_id: userId });
     if (!twoFactor) {
       return res.status(500).json({ message: "2FA configuration not found" });
     }
 
-    // Generate new backup codes
-    const backupCodes = twoFactor.generateBackupCodes(10);
-    await twoFactor.save();
+    const { plainCodes, storedCodes } = TwoFactor.generateBackupCodesList(10);
+    await TwoFactor.updateOne({ user_id: userId }, { backup_codes: storedCodes });
 
-    // Send via email
-    await sendBackupCodesEmail(user.email, user.name, backupCodes);
-
-    // Log event
+    await sendBackupCodesEmail(user.email, user.name, plainCodes).catch(console.error);
     await SecurityLog.logEvent(userId, "2fa_backup_codes_generated", true, req);
 
     res.status(200).json({
       message: "New backup codes generated successfully",
-      backupCodes,
+      backupCodes: plainCodes,
     });
   } catch (error) {
     console.error("Regenerate backup codes error:", error);
@@ -429,27 +387,28 @@ exports.regenerateBackupCodes = async (req, res) => {
 exports.get2FAStatus = async (req, res) => {
   try {
     const userId = req.user.id;
-    const user = await User.findById(userId);
+    const user = await UserService.findById(userId);
 
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
 
-    const twoFactor = await TwoFactor.findOne({ user: userId });
+    const twoFactor = await TwoFactor.findOne({ user_id: userId });
+    const now = Date.now();
 
     const status = {
-      enabled: user.twoFactorEnabled,
-      method: user.twoFactorMethod,
+      enabled: !!user.two_factor_enabled,
+      method: user.two_factor_method || "none",
       backupCodesRemaining: 0,
       trustedDevices: [],
     };
 
     if (twoFactor) {
-      status.backupCodesRemaining = twoFactor.backupCodes.filter(
-        (bc) => !bc.used
-      ).length;
-      status.trustedDevices = twoFactor.trustedDevices
-        .filter((d) => d.trustedUntil > Date.now())
+      const codes = Array.isArray(twoFactor.backup_codes) ? twoFactor.backup_codes : [];
+      const devices = Array.isArray(twoFactor.trusted_devices) ? twoFactor.trusted_devices : [];
+      status.backupCodesRemaining = codes.filter((bc) => !bc.used).length;
+      status.trustedDevices = devices
+        .filter((d) => new Date(d.trustedUntil).getTime() > now)
         .map((d) => ({
           deviceId: d.deviceId,
           deviceName: d.deviceName,
@@ -476,21 +435,17 @@ exports.checkTrustedDevice = async (req, res) => {
       return res.status(400).json({ message: "Email and device ID are required" });
     }
 
-    const user = await User.findOne({ email });
-
-    if (!user || !user.twoFactorEnabled) {
+    const user = await UserService.findByEmail(email);
+    if (!user || !user.two_factor_enabled) {
       return res.status(200).json({ trusted: false });
     }
 
-    const twoFactor = await TwoFactor.findOne({ user: user._id });
-
+    const twoFactor = await TwoFactor.findOne({ user_id: user.id });
     if (!twoFactor) {
       return res.status(200).json({ trusted: false });
     }
 
-    const isTrusted = twoFactor.isDeviceTrusted(deviceId);
-
-    res.status(200).json({ trusted: isTrusted });
+    res.status(200).json({ trusted: TwoFactor.isDeviceTrusted(twoFactor, deviceId) });
   } catch (error) {
     console.error("Check trusted device error:", error);
     res.status(500).json({ message: "Failed to check device" });
@@ -505,17 +460,20 @@ exports.removeTrustedDevice = async (req, res) => {
     const userId = req.user.id;
     const { deviceId } = req.params;
 
-    const twoFactor = await TwoFactor.findOne({ user: userId });
-
+    const twoFactor = await TwoFactor.findOne({ user_id: userId });
     if (!twoFactor) {
       return res.status(404).json({ message: "2FA configuration not found" });
     }
 
-    twoFactor.trustedDevices = twoFactor.trustedDevices.filter(
-      (d) => d.deviceId !== deviceId
-    );
+    const filteredDevices = (Array.isArray(twoFactor.trusted_devices)
+      ? twoFactor.trusted_devices
+      : []
+    ).filter((d) => d.deviceId !== deviceId);
 
-    await twoFactor.save();
+    await TwoFactor.updateOne(
+      { user_id: userId },
+      { trusted_devices: filteredDevices }
+    );
 
     await SecurityLog.logEvent(userId, "2fa_device_removed", true, req, {
       deviceId,

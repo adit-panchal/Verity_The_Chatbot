@@ -189,7 +189,7 @@ const UpgradeModal = ({ isOpen, onClose }) => {
 
     try {
       // 1. Simulate API call for the credit card payment
-      await new Promise((resolve, reject) => {
+      await new Promise((resolve) => {
         setTimeout(() => {
           resolve();
         }, 2000);

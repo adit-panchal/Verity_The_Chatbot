@@ -42,6 +42,8 @@ const getAdminStats = async (req, res) => {
       )
       .slice(0, 5)
       .map((user) => ({
+        _id: user.id,
+        id: user.id,
         name: user.name,
         email: user.email,
         role: user.role,
