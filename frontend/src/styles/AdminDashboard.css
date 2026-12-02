@@ -5,7 +5,6 @@
   padding: 2rem;
   box-sizing: border-box;
   color: var(--text-primary);
-  /* font-family inherited from body (Poppins) */
 }
 
 .admin-header {

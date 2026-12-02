@@ -28,7 +28,7 @@ const BackupCodesModal = ({ isOpen, backupCodes, onClose }) => {
   const handlePrint = () => {
     const printWindow = window.open('', '', 'height=600,width=800');
     printWindow.document.write('<html><head><title>Backup Codes</title>');
-    printWindow.document.write('<style>body{font-family:Arial,sans-serif;padding:40px;}h1{color:#333;}ul{list-style:none;padding:0;}li{background:#f4f4f4;padding:15px;margin:10px 0;border-radius:8px;font-size:18px;font-weight:bold;letter-spacing:2px;}</style>');
+    printWindow.document.write('<style>body{font-family:Inter,sans-serif;padding:40px;}h1{color:#333;}ul{list-style:none;padding:0;}li{background:#f4f4f4;padding:15px;margin:10px 0;border-radius:8px;font-size:18px;font-weight:bold;letter-spacing:2px;}</style>');
     printWindow.document.write('</head><body>');
     printWindow.document.write('<h1>ChatBot 2FA Backup Codes</h1>');
     printWindow.document.write(`<p>Generated: ${new Date().toLocaleString()}</p>`);

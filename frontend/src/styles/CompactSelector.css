@@ -21,7 +21,7 @@
   transition: all 0.2s;
   min-width: 60px;
   justify-content: space-between;
-  font-family: "Inter", sans-serif;
+  font-family: inherit;
 }
 
 .model-toggle-btn:hover {
@@ -73,7 +73,7 @@
   transition: all 0.2s;
   font-size: 0.85rem;
   width: 100%;
-  font-family: "Inter", sans-serif;
+  font-family: inherit;
 }
 
 .model-menu-item:hover {

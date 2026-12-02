@@ -368,6 +368,10 @@ select {
   font-size: inherit;
 }
 
+button {
+  font-family: inherit;
+}
+
 input[type="text"],
 input[type="email"],
 input[type="password"],

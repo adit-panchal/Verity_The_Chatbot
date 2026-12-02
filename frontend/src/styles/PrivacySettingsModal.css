@@ -37,7 +37,7 @@
 
 .privacy-header h2 {
   font-size: 1.25rem;
-  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  font-family: inherit;
   font-weight: 700;
   display: flex;
   align-items: center;
