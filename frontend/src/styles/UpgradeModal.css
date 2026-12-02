@@ -79,6 +79,76 @@
   font-size: 1.1rem;
 }
 
+.plan-expiration-banner {
+  margin: 1.25rem auto 0;
+  max-width: 560px;
+  padding: 0.9rem 1.2rem;
+  border-radius: var(--radius-lg);
+  background: rgba(6, 182, 212, 0.1);
+  border: 1px solid rgba(6, 182, 212, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.plan-exp-banner-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.plan-exp-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+}
+
+.plan-exp-counter {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.exp-unit {
+  background: var(--bg-primary);
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+  padding: 0.2rem 0.45rem;
+  font-size: 0.85rem;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-exp-progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.plan-exp-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--grad-primary);
+  transition: width 0.4s ease;
+}
+
+.plan-free-banner {
+  margin: 1rem auto 0;
+  display: inline-block;
+  padding: 0.45rem 1rem;
+  border-radius: 999px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-light);
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
 .pricing-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -207,11 +277,34 @@
 
 .plan-status-info {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-muted);
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius-md);
+  background: rgba(6, 182, 212, 0.08);
+  border: 1px solid rgba(6, 182, 212, 0.25);
+  color: var(--text-primary);
   font-size: 0.85rem;
   margin-bottom: 1rem;
+}
+
+.plan-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.plan-status-days {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--primary);
+}
+
+.plan-status-date {
+  font-size: 0.78rem;
+  color: var(--text-muted);
 }
 
 .plan-btn {

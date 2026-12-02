@@ -15,31 +15,46 @@ const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 const resolveActiveSubscription = async (user) => {
   const settings =
     user?.settings && typeof user.settings === "object" ? user.settings : {};
-  const planActivatedAt = settings.planActivatedAt
+  let planActivatedAt = settings.planActivatedAt
     ? Number(settings.planActivatedAt)
     : null;
-  const planExpiry = settings.planExpiry ? Number(settings.planExpiry) : null;
+  let planExpiry = settings.planExpiry ? Number(settings.planExpiry) : null;
 
-  if (
-    user.subscription &&
-    user.subscription !== "free" &&
-    planExpiry &&
-    Date.now() >= planExpiry
-  ) {
-    const nextSettings = {
-      ...settings,
-      planActivatedAt: null,
-      planExpiry: null,
-    };
-    await UserService.update(user.id, {
-      subscription: "free",
-      settings: nextSettings,
-    });
-    return {
-      subscription: "free",
-      planActivatedAt: null,
-      planExpiry: null,
-    };
+  if (user.subscription && user.subscription !== "free") {
+    // Backfill missing timestamps once for pre-existing paid accounts
+    if (!planExpiry) {
+      planActivatedAt = user.updated_at
+        ? new Date(user.updated_at).getTime()
+        : Date.now();
+      planExpiry = planActivatedAt + THIRTY_DAYS_MS;
+
+      if (Date.now() < planExpiry) {
+        await UserService.update(user.id, {
+          settings: {
+            ...settings,
+            planActivatedAt,
+            planExpiry,
+          },
+        });
+      }
+    }
+
+    if (Date.now() >= planExpiry) {
+      const nextSettings = {
+        ...settings,
+        planActivatedAt: null,
+        planExpiry: null,
+      };
+      await UserService.update(user.id, {
+        subscription: "free",
+        settings: nextSettings,
+      });
+      return {
+        subscription: "free",
+        planActivatedAt: null,
+        planExpiry: null,
+      };
+    }
   }
 
   return {

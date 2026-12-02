@@ -35,6 +35,7 @@ const UpgradeModal = ({ isOpen, onClose }) => {
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [cancelError, setCancelError] = useState("");
   const [paymentError, setPaymentError] = useState("");
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   // Form State
   const [formData, setFormData] = useState({
@@ -45,18 +46,55 @@ const UpgradeModal = ({ isOpen, onClose }) => {
   });
   const [formErrors, setFormErrors] = useState({});
 
-  // Re-check plan status on mount and periodically
+  // Re-check plan status on mount and live-tick countdown while modal is open
   useEffect(() => {
     checkPlanStatus();
-    const interval = setInterval(checkPlanStatus, 60000);
+    const interval = setInterval(() => {
+      setNowMs(Date.now());
+      checkPlanStatus();
+    }, 1000);
     return () => clearInterval(interval);
   }, [checkPlanStatus]);
 
-  const getRemainingDays = (expiryDate) => {
-    const now = new Date().getTime();
-    const diffTime = Math.max(0, expiryDate - now);
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    return diffDays;
+  const getPlanCountdown = (planObj) => {
+    if (!planObj || !planObj.expiryDate) {
+      return {
+        daysLeft: 30,
+        hoursLeft: 0,
+        minutesLeft: 0,
+        secondsLeft: 0,
+        totalDays: 30,
+        percentLeft: 100,
+        expiresOnLabel: "30 days from activation",
+      };
+    }
+
+    const expiryMs = Number(planObj.expiryDate);
+    const activationMs = Number(planObj.activationDate || expiryMs - 30 * 86400000);
+    const totalMs = Math.max(1, expiryMs - activationMs);
+    const diffMs = Math.max(0, expiryMs - nowMs);
+
+    const daysLeft = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+    const hoursLeft = Math.floor((diffMs / (1000 * 60 * 60)) % 24);
+    const minutesLeft = Math.floor((diffMs / (1000 * 60)) % 60);
+    const secondsLeft = Math.floor((diffMs / 1000) % 60);
+    const totalDays = Math.max(1, Math.round(totalMs / (1000 * 60 * 60 * 24)));
+    const percentLeft = Math.min(100, Math.max(0, (diffMs / totalMs) * 100));
+    const expiresOnLabel = new Date(expiryMs).toLocaleDateString(undefined, {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    });
+
+    return {
+      daysLeft,
+      hoursLeft,
+      minutesLeft,
+      secondsLeft,
+      totalDays,
+      percentLeft,
+      expiresOnLabel,
+    };
   };
 
   useEffect(() => {
@@ -309,6 +347,47 @@ const UpgradeModal = ({ isOpen, onClose }) => {
                 {t("upgradeSubtitle") ||
                   "Unlock the full power of AI with our premium features."}
               </p>
+
+              {activePlan && activePlan.id !== "free" ? (() => {
+                const cd = getPlanCountdown(activePlan);
+                return (
+                  <div className="plan-expiration-banner">
+                    <div className="plan-exp-banner-top">
+                      <div className="plan-exp-title">
+                        <Clock size={16} />
+                        <span>
+                          <strong>{activePlan.name} Plan</strong> expires on{" "}
+                          <strong>{cd.expiresOnLabel}</strong>
+                        </span>
+                      </div>
+                      <div className="plan-exp-counter" aria-label="Plan expiration countdown">
+                        <span className="exp-unit">
+                          <strong>{cd.daysLeft}</strong>d
+                        </span>
+                        <span className="exp-unit">
+                          <strong>{String(cd.hoursLeft).padStart(2, "0")}</strong>h
+                        </span>
+                        <span className="exp-unit">
+                          <strong>{String(cd.minutesLeft).padStart(2, "0")}</strong>m
+                        </span>
+                        <span className="exp-unit">
+                          <strong>{String(cd.secondsLeft).padStart(2, "0")}</strong>s
+                        </span>
+                      </div>
+                    </div>
+                    <div className="plan-exp-progress-track">
+                      <div
+                        className="plan-exp-progress-fill"
+                        style={{ width: `${cd.percentLeft}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })() : (
+                <div className="plan-free-banner">
+                  <span>Current Plan: <strong>Free</strong> (No expiration)</span>
+                </div>
+              )}
             </div>
 
             <div className="pricing-grid">
@@ -355,14 +434,28 @@ const UpgradeModal = ({ isOpen, onClose }) => {
                     </ul>
 
                     <div className="plan-footer">
-                      {isActive && activePlan && plan.id !== "free" ? (
-                        <div className="plan-status-info">
-                          <Clock size={14} />
-                          <span>
-                            {getRemainingDays(activePlan.expiryDate)} days left
-                          </span>
-                        </div>
-                      ) : null}
+                      {isActive && activePlan && plan.id !== "free" ? (() => {
+                        const cd = getPlanCountdown(activePlan);
+                        return (
+                          <div className="plan-status-info">
+                            <div className="plan-status-row">
+                              <span className="plan-status-days">
+                                <Clock size={14} />
+                                <strong>{cd.daysLeft}d {cd.hoursLeft}h {cd.minutesLeft}m</strong> left
+                              </span>
+                              <span className="plan-status-date">
+                                Exp: {cd.expiresOnLabel}
+                              </span>
+                            </div>
+                            <div className="plan-exp-progress-track">
+                              <div
+                                className="plan-exp-progress-fill"
+                                style={{ width: `${cd.percentLeft}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })() : null}
 
                       <button
                         className={`plan-btn ${isActive ? "active-btn" : ""}`}

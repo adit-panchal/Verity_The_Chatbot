@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from "react";
+import React, { useRef, useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
 import "../styles/UserInfoModal.css";
@@ -7,6 +7,7 @@ const UserInfoModal = ({ isOpen, onClose }) => {
   const { user, activePlan } = useAuth();
   const { t, language } = useLanguage();
   const modalRef = useRef(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     const handleOutsideClick = (event) => {
@@ -15,10 +16,12 @@ const UserInfoModal = ({ isOpen, onClose }) => {
       }
     };
 
-    if (isOpen) {
-      document.addEventListener("mousedown", handleOutsideClick);
-    }
+    if (!isOpen) return;
+
+    document.addEventListener("mousedown", handleOutsideClick);
+    const interval = setInterval(() => setNowMs(Date.now()), 60000);
     return () => {
+      clearInterval(interval);
       document.removeEventListener("mousedown", handleOutsideClick);
     };
   }, [isOpen, onClose]);
@@ -60,6 +63,14 @@ const UserInfoModal = ({ isOpen, onClose }) => {
                 {activePlan ? activePlan.name : t("free")}
               </span>
               <span className="stat-label">{t("currentPlan")}</span>
+            </div>
+            <div className="stat-item">
+              <span className="stat-value">
+                {activePlan?.expiryDate
+                  ? `${Math.max(0, Math.ceil((Number(activePlan.expiryDate) - nowMs) / 86400000))}d`
+                  : "∞"}
+              </span>
+              <span className="stat-label">Expires In</span>
             </div>
             <div className="stat-item">
               <span className="stat-value">{language.toUpperCase()}</span>
