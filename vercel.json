@@ -19,5 +19,8 @@
     "api/[[...path]].js": {
       "maxDuration": 30
     }
+  },
+  "github": {
+    "silent": true
   }
 }
