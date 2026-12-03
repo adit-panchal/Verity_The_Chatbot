@@ -532,6 +532,8 @@ const ChatDashboard = () => {
                   }
                   return { ...prev, messages: newMessages };
                 });
+                setIsStreaming(false);
+                setLoading(false);
               } else if (data.type === "error") {
                 setError(data.error);
                 setLoading(false);
@@ -880,6 +882,8 @@ const ChatDashboard = () => {
                   }
                   return { ...prev, messages: newMessages };
                 });
+                setIsStreaming(false);
+                setLoading(false);
               } else if (data.type === "error") {
                 setError(data.error);
               }

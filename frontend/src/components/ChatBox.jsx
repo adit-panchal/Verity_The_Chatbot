@@ -183,7 +183,10 @@ const ChatBox = ({
                 attachments={msg.attachments}
               />
             ))}
-            {loading && !isStreaming && <Loader />}
+            {loading &&
+              !isStreaming &&
+              currentChat?.messages?.[currentChat.messages.length - 1]?.role !==
+                "assistant" && <Loader />}
           </div>
         ) : (
           <div className="welcome-screen">
