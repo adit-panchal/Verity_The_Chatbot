@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Users,
   MessageSquare,
@@ -6,14 +7,23 @@ import {
   ShieldAlert,
   Activity,
   ArrowLeft,
+  LogOut,
 } from "lucide-react";
+import { useAuth } from "../context/AuthContext";
 import { API_BASE_PATH } from "../services/api";
 import "../styles/AdminDashboard.css"; // We will assume you create a CSS file for this
 
 const AdminDashboard = () => {
+  const navigate = useNavigate();
+  const { logout } = useAuth();
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const handleLogout = () => {
+    logout();
+    navigate("/login", { replace: true });
+  };
 
   useEffect(() => {
     fetchAdminStats();
@@ -102,6 +112,14 @@ const AdminDashboard = () => {
             <p>System Overview & Analytics</p>
           </div>
         </div>
+        <button
+          onClick={handleLogout}
+          className="admin-logout-btn"
+          title="Log out"
+        >
+          <LogOut size={18} />
+          <span>Logout</span>
+        </button>
       </header>
 
       {/* Top Metrics Grid */}
