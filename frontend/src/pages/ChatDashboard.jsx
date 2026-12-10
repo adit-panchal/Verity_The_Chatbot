@@ -195,7 +195,7 @@ const ChatDashboard = () => {
     }
 
     try {
-      const cached = sessionStorage.getItem(`chats_${userId}`);
+      const cached = localStorage.getItem(`chats_${userId}`);
       if (cached) {
         const parsed = JSON.parse(cached);
         if (Array.isArray(parsed)) {
@@ -234,7 +234,7 @@ const ChatDashboard = () => {
       setChats(chatList);
       if (targetUserId) {
         try {
-          sessionStorage.setItem(`chats_${targetUserId}`, JSON.stringify(chatList));
+          localStorage.setItem(`chats_${targetUserId}`, JSON.stringify(chatList));
         } catch {
           // Ignore storage quota errors
         }
