@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import {
   Sparkles,
   ArrowDown,
@@ -49,12 +49,26 @@ const ChatBox = ({
   const fileInputRef = useRef(null);
 
   const isNearBottomRef = useRef(true);
+  const lastChatIdRef = useRef(null);
 
+  const chatId = currentChat?._id || currentChat?.id || null;
   const lastMessageContent =
     currentChat?.messages?.[currentChat.messages.length - 1]?.content;
   const messageCount = currentChat?.messages?.length || 0;
 
-  // Keep view pinned to bottom only while user is near the bottom
+  // Jump immediately to the end of the chat when opening/switching chats
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (chatId !== lastChatIdRef.current) {
+      lastChatIdRef.current = chatId;
+      if (container && messageCount > 0) {
+        container.scrollTop = container.scrollHeight;
+        isNearBottomRef.current = true;
+      }
+    }
+  }, [chatId, messageCount]);
+
+  // Keep view pinned to bottom while streaming or when new messages arrive in the same chat
   useEffect(() => {
     const container = containerRef.current;
     if (!container || messageCount === 0) return;
@@ -165,7 +179,7 @@ const ChatBox = ({
         onScroll={handleScroll}
       >
         {currentChat ? (
-          <div className="messages-list">
+          <div key={chatId || "active"} className="messages-list fade-in">
             {currentChat?.messages?.map((msg, index) => (
               <Message
                 key={index}
