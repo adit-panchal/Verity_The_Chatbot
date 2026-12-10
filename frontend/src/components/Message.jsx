@@ -5,7 +5,6 @@ import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import {
   User,
-  Bot,
   Copy,
   Check,
   Edit2,
@@ -219,7 +218,26 @@ const Message = ({
             isAssistant && streaming ? "thinking" : ""
           }`}
         >
-          {isAssistant ? <Bot size={22} /> : <User size={22} />}
+          {isAssistant ? (
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-label="Verity"
+              className="verity-logo-svg"
+            >
+              <path
+                d="M12 2L14.8 8.2L21 11L14.8 13.8L12 20L9.2 13.8L3 11L9.2 8.2L12 2Z"
+                fill="currentColor"
+                fillOpacity="0.92"
+              />
+              <circle cx="18.5" cy="5.5" r="1.5" fill="currentColor" fillOpacity="0.75" />
+            </svg>
+          ) : (
+            <User size={22} />
+          )}
         </div>
 
         <div className="message-content-wrapper">
