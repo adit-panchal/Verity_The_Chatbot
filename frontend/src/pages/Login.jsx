@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { authService } from "../services/api";
+import { authService, chatService } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
 import { User, Mail, Lock, AlertCircle, Eye, EyeOff } from "lucide-react";
@@ -58,6 +58,22 @@ const Login = () => {
       }
 
       if (login) login(userData);
+
+      const uid = userData._id || userData.id;
+      if (uid && userData.role !== "admin") {
+        chatService
+          .getChats()
+          .then(({ data }) => {
+            if (Array.isArray(data)) {
+              try {
+                localStorage.setItem(`chats_${uid}`, JSON.stringify(data));
+              } catch {
+                // Ignore storage quota errors
+              }
+            }
+          })
+          .catch(() => {});
+      }
 
       if (userData.role === "admin") {
         navigate("/admin");

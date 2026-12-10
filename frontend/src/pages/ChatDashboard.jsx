@@ -249,7 +249,7 @@ const ChatDashboard = () => {
     const requestId = ++chatFetchRequestRef.current;
     let hasCached = false;
     try {
-      const cached = sessionStorage.getItem(`chat_${id}`);
+      const cached = localStorage.getItem(`chat_${id}`);
       if (cached) {
         const parsed = JSON.parse(cached);
         if (parsed && isChatId(getChatId(parsed), id) && Array.isArray(parsed.messages)) {
@@ -287,7 +287,7 @@ const ChatDashboard = () => {
 
       setCurrentChat(data);
       try {
-        sessionStorage.setItem(`chat_${id}`, JSON.stringify(data));
+        localStorage.setItem(`chat_${id}`, JSON.stringify(data));
       } catch {
         // Ignore storage quota errors
       }
