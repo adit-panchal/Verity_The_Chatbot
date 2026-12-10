@@ -171,15 +171,9 @@ const ChatDashboard = () => {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [chatToDelete, setChatToDelete] = useState(null);
 
-  // 👉 Updated to check if user exists BEFORE fetching!
-  useEffect(() => {
-    // Only fetch past chats if someone is actually logged in
-    if (user) {
-      fetchChats();
-    } else {
-      setChats([]);
-    }
+  const userId = user?._id || user?.id || null;
 
+  useEffect(() => {
     const handleResize = () => {
       const mobile = window.innerWidth <= 992;
       setIsMobile(mobile);
@@ -191,7 +185,29 @@ const ChatDashboard = () => {
     };
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
-  }, [user]);
+  }, []);
+
+  // Load cached chats immediately on login/mount, then refresh in background
+  useEffect(() => {
+    if (!userId) {
+      setChats([]);
+      return;
+    }
+
+    try {
+      const cached = sessionStorage.getItem(`chats_${userId}`);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed)) {
+          setChats(parsed);
+        }
+      }
+    } catch {
+      // Ignore corrupt cache
+    }
+
+    fetchChats(userId);
+  }, [userId]);
 
   useEffect(() => {
     if (isStreaming) return;
@@ -211,10 +227,18 @@ const ChatDashboard = () => {
     }
   }, [currentChatId, isStreaming, isMobile]);
 
-  const fetchChats = async () => {
+  const fetchChats = async (targetUserId = userId) => {
     try {
       const { data } = await chatService.getChats();
-      setChats(data);
+      const chatList = Array.isArray(data) ? data : [];
+      setChats(chatList);
+      if (targetUserId) {
+        try {
+          sessionStorage.setItem(`chats_${targetUserId}`, JSON.stringify(chatList));
+        } catch {
+          // Ignore storage quota errors
+        }
+      }
     } catch (err) {
       console.error(err);
       setError("Failed to load chats");
