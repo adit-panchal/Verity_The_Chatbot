@@ -220,20 +220,23 @@ const Message = ({
         >
           {isAssistant ? (
             <svg
-              width="22"
-              height="22"
+              width="20"
+              height="20"
               viewBox="0 0 24 24"
               fill="none"
               xmlns="http://www.w3.org/2000/svg"
               aria-label="Verity"
               className="verity-logo-svg"
             >
-              <path
-                d="M12 2L14.8 8.2L21 11L14.8 13.8L12 20L9.2 13.8L3 11L9.2 8.2L12 2Z"
-                fill="currentColor"
-                fillOpacity="0.92"
-              />
-              <circle cx="18.5" cy="5.5" r="1.5" fill="currentColor" fillOpacity="0.75" />
+              <g stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="12" y1="2.5" x2="12" y2="8.5" />
+                <line x1="12" y1="15.5" x2="12" y2="21.5" />
+                <line x1="3.77" y1="7.25" x2="8.97" y2="10.25" />
+                <line x1="15.03" y1="13.75" x2="20.23" y2="16.75" />
+                <line x1="20.23" y1="7.25" x2="15.03" y2="10.25" />
+                <line x1="8.97" y1="13.75" x2="3.77" y2="16.75" />
+              </g>
+              <circle cx="12" cy="12" r="2.2" fill="currentColor" />
             </svg>
           ) : (
             <User size={22} />
