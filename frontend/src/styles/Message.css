@@ -69,6 +69,24 @@
   box-shadow: none;
 }
 
+.verity-logo-svg {
+  animation: verityRotate 8s linear infinite;
+  transform-origin: center;
+}
+
+.bot-avatar.thinking .verity-logo-svg {
+  animation: verityRotate 2s linear infinite;
+}
+
+@keyframes verityRotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .bot-avatar.thinking {
   animation: none;
 }
