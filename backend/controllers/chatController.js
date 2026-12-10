@@ -503,8 +503,13 @@ const getChatById = async (req, res) => {
   try {
     const userId = req.user ? req.user._id || req.user.id : null;
 
-    // Optimize: Exclude heavy fields like extractedText which are internal context only
-    const chat = await Chat.findById(req.params.id);
+    // Optimize: Fetch chat metadata and messages in parallel, excluding heavy extractedText
+    const [chat, messages] = await Promise.all([
+      Chat.findById(req.params.id),
+      Chat.getMessages(req.params.id, {
+        includeExtractedText: false,
+      }),
+    ]);
 
     if (!chat) {
       return res.status(404).json({ message: "Chat not found" });
@@ -518,9 +523,7 @@ const getChatById = async (req, res) => {
       return res.status(403).json({ message: "Not authorized" });
     }
 
-    chat.messages = await Chat.getMessages(chat.id, {
-      includeExtractedText: false,
-    });
+    chat.messages = messages;
 
     res.status(200).json(chat);
   } catch (err) {

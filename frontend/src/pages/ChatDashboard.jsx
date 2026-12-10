@@ -247,8 +247,23 @@ const ChatDashboard = () => {
 
   const fetchChatById = async (id) => {
     const requestId = ++chatFetchRequestRef.current;
+    let hasCached = false;
     try {
-      setLoading(true);
+      const cached = sessionStorage.getItem(`chat_${id}`);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed && isChatId(getChatId(parsed), id) && Array.isArray(parsed.messages)) {
+          setCurrentChat(parsed);
+          setLoading(false);
+          hasCached = true;
+        }
+      }
+    } catch {
+      // Ignore corrupt cache
+    }
+
+    try {
+      if (!hasCached) setLoading(true);
       setError("");
       const { data } = await chatService.getChatById(id);
       if (requestId !== chatFetchRequestRef.current) return;
@@ -271,6 +286,11 @@ const ChatDashboard = () => {
       });
 
       setCurrentChat(data);
+      try {
+        sessionStorage.setItem(`chat_${id}`, JSON.stringify(data));
+      } catch {
+        // Ignore storage quota errors
+      }
     } catch (err) {
       console.error(`[ChatDashboard] Failed to load chat ${id}:`, err);
       if (requestId === chatFetchRequestRef.current) {
