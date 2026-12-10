@@ -127,7 +127,7 @@
   background: transparent; /* Override the background */
   color: var(--text-primary); /* Ensure text is visible */
   border-top-right-radius: 4px;
-  box-shadow: 0 4px 15px rgba(251, 191, 36, 0.15);
+  box-shadow: none;
   border: 1px solid rgba(255, 255, 255, 0.1);
   padding: 0.75rem 1rem; /* Add padding for better text readability */
   line-height: 1.6; /* Adjust line height for comfort reading */
