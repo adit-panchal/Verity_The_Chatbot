@@ -50,6 +50,8 @@ const ChatBox = ({
 
   const isNearBottomRef = useRef(true);
   const lastChatIdRef = useRef(null);
+  const prevEffectChatIdRef = useRef(null);
+  const prevEffectMessageCountRef = useRef(0);
 
   const chatId = currentChat?._id || currentChat?.id || null;
   const lastMessageContent =
@@ -71,7 +73,22 @@ const ChatBox = ({
   // Keep view pinned to bottom while streaming or when new messages arrive in the same chat
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || messageCount === 0) return;
+    if (!container || messageCount === 0) {
+      prevEffectChatIdRef.current = chatId;
+      prevEffectMessageCountRef.current = messageCount;
+      return;
+    }
+
+    const isChatSwitch = prevEffectChatIdRef.current !== chatId;
+    const isInitialLoad = prevEffectMessageCountRef.current === 0;
+    prevEffectChatIdRef.current = chatId;
+    prevEffectMessageCountRef.current = messageCount;
+
+    if (isChatSwitch || isInitialLoad) {
+      container.scrollTop = container.scrollHeight;
+      isNearBottomRef.current = true;
+      return;
+    }
 
     if (isStreaming) {
       if (isNearBottomRef.current) {
@@ -80,7 +97,7 @@ const ChatBox = ({
     } else if (messagesEndRef.current) {
       messagesEndRef.current.scrollIntoView({ behavior: "smooth" });
     }
-  }, [messageCount, lastMessageContent, isStreaming]);
+  }, [chatId, messageCount, lastMessageContent, isStreaming]);
 
   // Standard scroll for manual triggers (New chat, etc)
   const scrollToBottom = (behavior = "smooth") => {
